@@ -26,6 +26,10 @@ while (runTime.run())
 
     Info<< "Time = " << runTime.timeName() << nl << endl;
 
+    swenseLogNow =
+        runTime.timeIndex() % swenseLogInterval == 0 || runTime.writeTime();
+    incident.setLog(swenseLogNow);
+
     // Grid2Grid record update for this time step (as waveFoam does), then
     // the water and air wave models and the relaxation target
     externalWave->step();
@@ -149,6 +153,8 @@ while (runTime.run())
     }
 
     // Discrete invariance (Theorem 6) and incident divergence (G1, G2)
+    if (swenseLogNow)
+    {
     Info<< "SWENSE check: max|alpha1 - alphaI| = "
         << max(mag(alpha1 - alphaI)).value()
         << "  max|Uc| = " << max(mag(Uc)).value()
@@ -161,8 +167,13 @@ while (runTime.run())
         << "  alphaI [" << min(alphaI).value() << ", "
         << max(alphaI).value() << "]" << endl;
 
+    }
+
     // Level of alphaI against the wave-model elevation (G3), log only
-    #include "swenseLevelLog.H"
+    if (swenseLogNow)
+    {
+        #include "swenseLevelLog.H"
+    }
 
     // Logging only: per-bin alphaI budget (no effect on the solution).
     // Off unless budgetLog true is set in controlDict.

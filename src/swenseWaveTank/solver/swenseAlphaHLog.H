@@ -1,6 +1,6 @@
 // alphaHExact on: log max|alphaH - blend weight| over the cells (the blend
 // target of alphaHExact off) at each step
-if (swenseIncident::alphaHExact(mesh.thisDb()))
+if (swenseLogNow && swenseIncident::alphaHExact(mesh.thisDb()))
 {
     const scalarField dB
     (

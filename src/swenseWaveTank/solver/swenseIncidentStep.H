@@ -58,6 +58,7 @@
 
     // Log: iterations and the size of the flux correction per unit area,
     // split by the face fraction a_f (internal faces)
+    if (swenseLogNow)
     {
         const surfaceScalarField afLog
         (

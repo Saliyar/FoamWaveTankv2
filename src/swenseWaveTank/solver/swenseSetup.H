@@ -972,6 +972,13 @@ scalarField budgetRawGradMag(mesh.nCells(), 0.0);
 
 // Initial incident step (spec steps 1b to 1d) with the initial alphaI: the
 // incident flux and the corrected incident velocity of level 0
+// Per-step diagnostics (SWENSE check, level, proj, correctPhi, alphaH, blend
+// drift and gap lines) every swenseLogInterval steps and at write times
+// (controlDict, default 1 = every step). The fields are not affected.
+const label swenseLogInterval =
+    max(label(1), runTime.controlDict().getOrDefault<label>("swenseLogInterval", 1));
+bool swenseLogNow = true;
+
 #include "swenseIncidentStep.H"
 
 incident.UIncRW().oldTime();

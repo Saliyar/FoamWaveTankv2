@@ -103,6 +103,9 @@ class swenseIncident
         //- Last ramp(t) argument and value (one evaluation per time)
         mutable scalar rampT_{-1e300}, rampF_{0};
 
+        //- Diagnostics of blend() (drift and gap lines) on or off
+        mutable bool log_{true};
+
         //- Blending thickness delta (m)
         const scalar delta_;
 
@@ -324,6 +327,9 @@ public:
         //  point lists and their Grid2Grid basis change; the Grid2Grid and
         //  Air2Air objects are not modified.
         void movePoints();
+
+        //- Drift and gap diagnostics of blend() on or off (default on)
+        void setLog(const bool on) const { log_ = on; }
 
         //- Accessors
         const volVectorField& UInc() const { return UInc_; }

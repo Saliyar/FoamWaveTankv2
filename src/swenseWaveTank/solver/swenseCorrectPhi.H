@@ -97,5 +97,8 @@ forAll(Uc.boundaryField(), patchi)
 // Total flux relative to the mesh, from the corrected absolute fluxes
 phi = phiComp + phiInc - meshPhi;
 
-Info<< "SWENSE correctPhi: max|div(phiComp + phiInc)| = "
-    << max(mag(fvc::div(phiComp + phiInc))).value() << endl;
+if (swenseLogNow)
+{
+    Info<< "SWENSE correctPhi: max|div(phiComp + phiInc)| = "
+        << max(mag(fvc::div(phiComp + phiInc))).value() << endl;
+}

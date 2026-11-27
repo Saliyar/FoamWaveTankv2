@@ -711,6 +711,11 @@ void Foam::swenseIncident::countDrift
 {
     // Log only: a water value used above eta + d_g or an air value used
     // below eta - d_g means that alphaI has left the surface of the wave model
+    if (!log_)
+    {
+        return;
+    }
+
     const scalar zRel = pts_[ip].z() - etaAt(ip, t);
 
     if ((useWater && zRel > guard_) || (useAir && zRel < -guard_))
@@ -1227,6 +1232,8 @@ void Foam::swenseIncident::blend(const volScalarField& alphaI)
 
     forAll(Ui, celli)
     {
+        if (!log_) break;
+
         if (alphaI[celli] > 0 && alphaI[celli] < 1)
         {
             scalar pa = 0.0;
@@ -1277,6 +1284,11 @@ void Foam::swenseIncident::blend(const volScalarField& alphaI)
                 blendFace(ip, t, ab[facei]);
             ++ip;
         }
+    }
+
+    if (!log_)
+    {
+        return;
     }
 
     // One line for the points where a wave model was used outside its guard
