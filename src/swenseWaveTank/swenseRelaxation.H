@@ -50,6 +50,16 @@ class swenseRelaxation
         //- Copy of the relaxation dictionary, used by update()
         const dictionary dict_;
 
+        //- updateTolerance (default -1 = off): update() keeps the weight when
+        //  no cell within 5 cm of a zone moved more than this since the last
+        //  full update and no cell moved more than 5 cm
+        scalar updateTol_;
+
+        //- Cell centres and distance to the nearest zone edge (d - D_p, < 0
+        //  inside) at the last full update
+        vectorField Cprev_;
+        scalarField edgeDist_;
+
     // Private member functions
 
         //- Disallow default bitwise copy

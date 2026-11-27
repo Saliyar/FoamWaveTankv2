@@ -21,7 +21,8 @@ Foam::swenseRelaxation::swenseRelaxation
         mesh,
         dimensionedScalar("swenseWeight", dimless, 0.0)
     ),
-    dict_(dict)
+    dict_(dict),
+    updateTol_(dict.lookupOrDefault<scalar>("updateTolerance", -1))
 {
     update();
 }
@@ -46,7 +47,32 @@ void Foam::swenseRelaxation::update()
             << "must have the same size" << exit(FatalError);
     }
 
+    const vectorField& C = mesh_.C().primitiveField();
+
+    if (updateTol_ > 0 && Cprev_.size() == C.size())
+    {
+        const scalar margin = 0.05;
+        bool keep = true;
+
+        forAll(C, celli)
+        {
+            const scalar dC = mag(C[celli] - Cprev_[celli]);
+
+            if (dC > margin || (edgeDist_[celli] < margin && dC > updateTol_))
+            {
+                keep = false;
+                break;
+            }
+        }
+
+        if (returnReduceAnd(keep))
+        {
+            return;
+        }
+    }
+
     scalarField s(mesh_.nCells(), 0.0);
+    scalarField edge(mesh_.nCells(), GREAT);
 
     forAll(patchNames, patchI)
     {
@@ -74,6 +100,8 @@ void Foam::swenseRelaxation::update()
 
         forAll(s, celli)
         {
+            edge[celli] = min(edge[celli], d[celli] - Dff);
+
             // main: 1 in the farfield away from the blend band
             const scalar main = pos((Dff - b) - d[celli]);
 
@@ -92,6 +120,12 @@ void Foam::swenseRelaxation::update()
         w_[celli] =
             (Foam::exp(Foam::pow(s[celli], spatialExp)) - 1.0)
            /(Foam::exp(1.0) - 1.0);
+    }
+
+    if (updateTol_ > 0)
+    {
+        Cprev_ = C;
+        edgeDist_ = edge;
     }
 }
 
