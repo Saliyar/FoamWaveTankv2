@@ -86,6 +86,10 @@ class Air2AirEnhanced
     // Theory source (source theory): periodic basis, sine coefficients B and
     // the t = 0 coefficients from the wave theory, rotated in update(t)
     bool theory_;
+
+    // fastTables (Air2Air dict, default off): cos/sin and exp table rows by
+    // recurrence over the modes, re-anchored every 16 modes
+    bool fastTables_;
     std::vector<scalar> B_, Bt_;              // sine coefficients at update(t)
     std::vector<scalar> A0_, B0_;             // cosine/sine coefficients at t = 0
     std::vector<scalar> omegaNd_;             // nondimensional phase frequency c k_m

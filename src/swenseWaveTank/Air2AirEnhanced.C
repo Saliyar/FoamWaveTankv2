@@ -222,7 +222,8 @@ Air2AirEnhanced::Air2AirEnhanced(const string& modesFile, const dictionary& dict
     printed_(false),
     w0_(0), w0t_(0),
     updated_(false),
-    theory_(dict.lookupOrDefault<word>("source", word("modesFile")) == "theory")
+    theory_(dict.lookupOrDefault<word>("source", word("modesFile")) == "theory"),
+    fastTables_(dict.lookupOrDefault<Switch>("fastTables", Switch(false)))
 {
     if (!theory_ && !in_.good())
     {
@@ -851,9 +852,34 @@ void Air2AirEnhanced::buildTables
     cxT_.assign(xd.size()*Mx_, 0.0);
     sxT_.assign(xd.size()*Mx_, 0.0);
 
+    // fastTables: cos(m ax), sin(m ax) by the angle-addition recurrence,
+    // exact values every 16 modes (error a few 1e-15)
+    const int anchor = 16;
+
     forAll(xd, r)
     {
         const scalar ax = M_PI*xd[r]/xlen_;
+
+        if (fastTables_)
+        {
+            const scalar c1 = std::cos(ax), s1 = std::sin(ax);
+            scalar c = 1, s = 0;
+            for (int m = 0; m < Mx_; ++m)
+            {
+                if (m % anchor == 0)
+                {
+                    c = std::cos(m*ax);
+                    s = std::sin(m*ax);
+                }
+                cxT_[r*Mx_ + m] = c;
+                sxT_[r*Mx_ + m] = s;
+                const scalar cn = c*c1 - s*s1;
+                s = s*c1 + c*s1;
+                c = cn;
+            }
+            continue;
+        }
+
         for (int m = 0; m < Mx_; ++m)
         {
             cxT_[r*Mx_ + m] = std::cos(m*ax);
@@ -877,15 +903,36 @@ void Air2AirEnhanced::buildTables
     // exp(-k z) per z row and kept mode; -1 where the cut-off kz > 700 applies
     EzT_.assign(zd.size()*K, -1.0);
 
+    // fastTables with one mode row (2D, ky = 0): k = m k1, so
+    // exp(-k z) = exp(-k1 z)^m, exact values every 16 modes
+    const bool powE = fastTables_ && My_ == 1;
+    const scalar k1 = M_PI/xlen_;
+    std::vector<scalar> Em(powE ? Mx_ : 0);
+
     forAll(zd, r)
     {
+        if (powE)
+        {
+            const scalar E1 = std::exp(-k1*zd[r]);
+            scalar E = 1;
+            for (int m = 0; m < Mx_; ++m)
+            {
+                if (m % anchor == 0)
+                {
+                    E = std::exp(-(m*k1)*zd[r]);
+                }
+                Em[m] = E;
+                E *= E1;
+            }
+        }
+
         for (label j = 0; j < K; ++j)
         {
             const scalar kz = kept_[j].k*zd[r];
 
             if (kz <= 700)
             {
-                EzT_[r*K + j] = std::exp(-kz);
+                EzT_[r*K + j] = powE ? Em[kept_[j].m] : std::exp(-kz);
             }
         }
     }
