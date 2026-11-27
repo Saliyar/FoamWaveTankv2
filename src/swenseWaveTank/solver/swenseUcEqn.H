@@ -62,12 +62,37 @@
         );
     };
 
+    // swenseFastIncTerm (controlDict, default off), with limitedClosure and
+    // the mesh ddt: the incident terms D_I = ddt(rhoI UI) + div(rhoPhiI UI)
+    // - visc(muI) are built once. The source is then
+    //   ddt(rho UI) + div(rhoPhi UI) - visc(mu) - lam D_I,
+    // the same sum as below with each incident term evaluated once.
+    const bool fastIncTerm =
+        limitedClosure && !swenseNoMeshDdtUc
+     && runTime.controlDict().getOrDefault<bool>("swenseFastIncTerm", false);
+
+    tmp<volVectorField> tIncI;
+
+    if (fastIncTerm)
+    {
+        tIncI =
+            fvc::ddt(rhoI, UI) + fvc::div(rhoPhiI, UI, convScheme)
+          - viscUI(muOf(alphaI)());
+    }
+
     volVectorField incTerm
     (
         "incTerm",
-        ddtTerm()
-      + (fvc::div(rhoPhi, UI, convScheme) - fvc::div(rhoPhiI, UI, convScheme))
-      - (viscUI(muOf(alpha1)()) - viscUI(muOf(alphaI)()))
+        fastIncTerm
+      ? (
+            fvc::ddt(rho, UI) + fvc::div(rhoPhi, UI, convScheme)
+          - viscUI(muOf(alpha1)())
+        )
+      : (
+            ddtTerm()
+          + (fvc::div(rhoPhi, UI, convScheme) - fvc::div(rhoPhiI, UI, convScheme))
+          - (viscUI(muOf(alpha1)()) - viscUI(muOf(alphaI)()))
+        )
     );
 
     // Limited closure (waveProperties limitedClosure, default off).
@@ -189,11 +214,18 @@
 
         Info<< "SWENSE limitedClosure: lam = 0 cells " << nZero << endl;
 
-        incTerm += (1.0 - lam)*
-        (
-            fvc::ddt(rhoI, UI) + fvc::div(rhoPhiI, UI, convScheme)
-          - viscUI(muOf(alphaI)())
-        );
+        if (fastIncTerm)
+        {
+            incTerm -= lam*tIncI();
+        }
+        else
+        {
+            incTerm += (1.0 - lam)*
+            (
+                fvc::ddt(rhoI, UI) + fvc::div(rhoPhiI, UI, convScheme)
+              - viscUI(muOf(alphaI)())
+            );
+        }
     }
 
     // Discrete incident hydrostatics (incidentHydrostatic discrete): pIncD
