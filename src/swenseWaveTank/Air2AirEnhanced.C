@@ -13,7 +13,7 @@
 #include <algorithm>
 #include <limits>
 #include <map>
-#include <unordered_map>
+#include "swenseFlatKeyMap.H"
 #include <utility>
 
 namespace
@@ -780,25 +780,24 @@ namespace
         std::vector<scalar>& rows
     )
     {
-        // Hash map: the same rows in the same order (first appearance) as an
-        // ordered map, without the O(n log n) tree
-        std::unordered_map<long long, label> seen;
-        seen.reserve(2*v.size());
+        // Rows in the order of first appearance (flat map, no allocation
+        // per key)
+        swenseFlatKeyMap seen(v.size());
         idx.setSize(v.size());
         rows.clear();
+        rows.reserve(v.size());
 
         forAll(v, i)
         {
-            const long long key = std::llround(v[i]*1e14);
-            auto it = seen.find(key);
+            const label next = label(rows.size());
+            const label r = seen.findOrInsert(std::llround(v[i]*1e14), 0, next);
 
-            if (it == seen.end())
+            if (r == next)
             {
-                it = seen.insert(std::make_pair(key, label(rows.size()))).first;
                 rows.push_back(v[i]);
             }
 
-            idx[i] = it->second;
+            idx[i] = r;
         }
     }
 }

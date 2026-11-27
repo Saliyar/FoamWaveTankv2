@@ -85,6 +85,9 @@ class swenseIncident
         const scalar theta_;
         const scalar refTime_;
 
+        //- cos and sin of theta_ (toWave, toMesh)
+        const scalar cth_, sth_;
+
         //- Mean water level and water density
         const scalar seaLevel_;
         const scalar rhoWater_;
@@ -96,6 +99,9 @@ class swenseIncident
 
         //- Start-up ramp factor f(t) of all incident values
         scalar ramp(const scalar t) const;
+
+        //- Last ramp(t) argument and value (one evaluation per time)
+        mutable scalar rampT_{-1e300}, rampF_{0};
 
         //- Blending thickness delta (m)
         const scalar delta_;

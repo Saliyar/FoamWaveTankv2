@@ -10,7 +10,7 @@
 
 #include <cmath>
 #include <map>
-#include <unordered_map>
+#include "swenseFlatKeyMap.H"
 #include <utility>
 #include <vector>
 
@@ -129,6 +129,8 @@ Foam::swenseIncident::swenseIncident
         grid2GridCoeffsFor(mesh.thisDb(), ext)
             .lookupOrDefault<scalar>("referenceTime", 0.0)
     ),
+    cth_(Foam::cos(theta_)),
+    sth_(Foam::sin(theta_)),
     seaLevel_
     (
         mesh.thisDb().lookupObject<IOdictionary>("waveProperties")
@@ -390,38 +392,29 @@ void Foam::swenseIncident::buildPointTables()
         pts_[ip] = pts[ip];
     }
 
-    // Grid2Grid eta depends on (x, y) only: one row per distinct (x, y).
-    // Hash map: the same rows in the same order (first appearance) as an
-    // ordered map, without the O(n log n) tree
-    struct keyHash
-    {
-        size_t operator()(const std::pair<long long, long long>& k) const
-        {
-            return std::hash<long long>()(k.first)*1000003u
-                ^ std::hash<long long>()(k.second);
-        }
-    };
-    std::unordered_map<std::pair<long long, long long>, label, keyHash> rowOf;
-    rowOf.reserve(2*n);
+    // Grid2Grid eta depends on (x, y) only: one row per distinct (x, y),
+    // numbered in the order of first appearance (flat map, no allocation
+    // per key)
+    swenseFlatKeyMap rowOf(n);
     std::vector<point> etaRows;
+    etaRows.reserve(n);
 
     etaIdx_.setSize(n);
     forAll(pts_, ip)
     {
-        const std::pair<long long, long long> key
+        const label next = label(etaRows.size());
+        const label r = rowOf.findOrInsert
         (
-            std::llround(pts_[ip].x()*1e14), std::llround(pts_[ip].y()*1e14)
+            std::llround(pts_[ip].x()*1e14), std::llround(pts_[ip].y()*1e14),
+            next
         );
 
-        auto it = rowOf.find(key);
-
-        if (it == rowOf.end())
+        if (r == next)
         {
-            it = rowOf.insert(std::make_pair(key, label(etaRows.size()))).first;
             etaRows.push_back(point(pts_[ip].x(), pts_[ip].y(), 0.0));
         }
 
-        etaIdx_[ip] = it->second;
+        etaIdx_[ip] = r;
     }
 
     etaPts_.setSize(etaRows.size());
@@ -513,8 +506,8 @@ void Foam::swenseIncident::makeAirLevel(const label i)
 Foam::vector Foam::swenseIncident::toWave(const vector& x) const
 {
     // R(theta) = [c -s; s c], the Grid2Grid convention
-    const scalar c = Foam::cos(theta_);
-    const scalar s = Foam::sin(theta_);
+    const scalar c = cth_;
+    const scalar s = sth_;
 
     return vector(c*x.x() - s*x.y(), s*x.x() + c*x.y(), x.z());
 }
@@ -523,8 +516,8 @@ Foam::vector Foam::swenseIncident::toWave(const vector& x) const
 Foam::vector Foam::swenseIncident::toMesh(const vector& u) const
 {
     // R(theta)^T
-    const scalar c = Foam::cos(theta_);
-    const scalar s = Foam::sin(theta_);
+    const scalar c = cth_;
+    const scalar s = sth_;
 
     return vector(c*u.x() + s*u.y(), -s*u.x() + c*u.y(), u.z());
 }
@@ -659,7 +652,13 @@ Foam::vector Foam::swenseIncident::airVelocity
 
 Foam::scalar Foam::swenseIncident::ramp(const scalar t) const
 {
-    return swenseRamp::factor(Tsoft_, t);
+    if (t != rampT_)
+    {
+        rampT_ = t;
+        rampF_ = swenseRamp::factor(Tsoft_, t);
+    }
+
+    return rampF_;
 }
 
 
