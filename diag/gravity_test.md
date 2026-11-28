@@ -404,6 +404,138 @@ Each is run with `run_swmoored.sh <case> sw1 2`.
 
 So the moored PASS (steps ÷1.5, motions) is **untested**.
 
+## SWENSE, second round: what breaks exactness, Gate B on the tutorial, moored pair
+
+### Day 4 wave-only vs tutorials/waveIsoFoamSWENSE_coarse (no runs)
+
+| Switch | Day 4 wave-only | Tutorial | Code default |
+|---|---|---|---|
+| Incident (externalForcing) | waveTheoryForcing, Stokes II | Grid2Grid (HOS modes) | – |
+| alphaHExact | true | true | false |
+| alphaIExactReset | yes | yes | no |
+| levelCorrection | (off) | (off) | false |
+| Relaxation zones (farfield + blending) | 1.0 + 1.0 m, exponent 3.5, zCutOff 0.5 | 8.76 + 8.76 m, 3.5, 0.5 | – |
+| limitedClosure (ratio) | **true (2)** | off | false |
+| plainBodyZone | **bodyZone** | none | none |
+| incidentHydrostatic | discrete | discrete | analytic |
+| pcAtmosphereConsistent | yes | yes | no |
+| incidentResidualMax | 0.2 | 0.02 | 0.005 |
+| rampMode / rampTsoft | factor / **3 s** | factor / 0 | factor / 0 |
+| Atmosphere pc / Uc | **fixedValue 0 / zeroGradient** | totalPressure / pressureInletOutletVelocity (phiComp) | – |
+| airFill | air2air | (air2air) | air2air |
+| Time step | adjustable, maxCo 0.5 | fixed 0.0059 s | – |
+| momentumPredictor / correctPhi | no / yes | yes / no | – |
+| isoAdvector (reconstruction, isoFaceTol, surfCellTol) | plicRDF, 1e-6, 1e-2 | isoAlpha, 1e-8, 1e-8 | – |
+| incidentPressureBalance, incidentResetInZone, incidentAlphaWall | off | off | off |
+
+### Day 4 case with the tutorial's switch values (master `0da9a16`, 100 steps each)
+
+**Setup.**
+- The Day 4 case is run with the tutorial's values for:
+  - limitedClosure and plainBodyZone;
+  - rampTsoft;
+  - the atmosphere BCs;
+  - momentumPredictor and correctPhi;
+  - the isoAdvector settings.
+- Kept at the Day 4 value:
+  - **incidentResidualMax** stays at 0.2. It is only an input check, and 0.02 stops Stokes II at step 0.
+  - **The relaxation distances** depend on the domain.
+- In each "revert" run, one switch goes back to its Day 4 value.
+- Exactness uses the tutorial README criteria: max|alpha1 − alphaI| ≤ 1e-12 and max|Uc| ≤ 1e-10.
+
+| Run (100 steps) | max\|alpha1 − alphaI\| | max\|Uc\| [m/s] | First step that breaks it |
+|---|---|---|---|
+| Day 4 as is | 1.0 | 4.6 | 1 (Uc 2.1e-4 with alpha1 = alphaI) |
+| Day 4, all tutorial switches | 0 | 0 | none |
+| … revert limitedClosure only | 0 | 0 | none |
+| … revert limitedClosure + plainBodyZone | 0.24 | 1.5 | 1 (Uc 3.6e-2 with alpha1 = alphaI) |
+| … revert rampTsoft 3 | 0 | 0 | none |
+| … revert atmosphere BCs | 0 | 0 | none |
+| … revert momentumPredictor | 0 | 0 | none |
+| … revert isoAdvector settings | 0 | 0 | none |
+| … revert correctPhi | 0 | 0 | none |
+| Day 4 as is, but plainBodyZone none | 0 | 0 | none |
+
+The revert of plainBodyZone needs limitedClosure on too, because the solver stops otherwise.
+
+**plainBodyZone bodyZone is the setting that breaks exactness.**
+- In the body zone the closure solves the total equation: it adds back the incident face term faceG.
+- faceG is the residual of the Stokes II incident, which is not an exact discrete solution.
+- So Uc is non-zero from step 1, while alpha1 = alphaI.
+- limitedClosure alone keeps the case exact.
+
+### Gate B on the tutorial: PASS
+
+Setup: tutorial waveIsoFoamSWENSE_coarse (HOS modes, md5 `d7e765c7…`), 203 steps of 0.0059 s, serial.
+
+| Run | max\|alpha1 − alphaI\| | max\|Uc\| | Geometric log |
+|---|---|---|---|
+| master (sm0, stock isoAdvection) | 0 | 0 | – |
+| basic (sw1, fluxinator advector) | 0 | 0 | – |
+| geometric (sw1) | 0 | 0 | max\|ghfA − ghfI\| = 0 and max\|F\| = 0 at every step |
+
+Everything is exactly 0 at every step.
+
+### Moored L2, SWENSE basic vs SWENSE geometric
+
+**Setup** (2 cores each, run in parallel):
+- the swense_L2 mesh and settings;
+- the atmosphere brake on pc and Uc;
+- the fluxinator advector in both runs.
+
+Plain geometric is the run from Step 3. Output: `speed/gravity/swmoored/an.txt` (`sw_moored_an.py`).
+
+| | SWENSE basic | SWENSE geometric | Plain geometric |
+|---|---|---|---|
+| Steps | 25 954 | **10 235 (2.54× fewer)** | 4 586 |
+| ms/step | 71.9 | 81.0 (+13 %) | 60.2 |
+| Wall time | 1 926 s | **864 s (2.2× faster)** | 293 s |
+| Max Co per 1 s, from 3 s (range) | 0.51–0.62 | 0.51–0.58 | 0.56–0.79 |
+| Water volume Σ(alpha V), 1 → 23 s | −1.09 % | −0.73 % | −1.17 % |
+| Max air \|U\| within 0.1 m of the surface, 3–23 s, mean (max) | 3.49 (4.82) m/s | **1.55 (1.85) m/s** | 0.89 (1.70) m/s |
+| Max-Co cell at 5 s: x, z, alpha1, \|U\|, \|Uc\| | −0.338, 0.024, 5e-7, 1.96, 1.78 | −0.296, 0.077, 2e-4, 1.00, 0.90 | −0.339, 0.026, 0, 0.96, – |
+| Max-Co cell at 12 s | 0.357, 0.041, 7e-4, 2.52, 2.48 | 0.349, 0.075, 2e-5, 1.53, 1.50 | 0.339, 0.015, 1e-3, 0.33, – |
+| Max-Co cell at 20 s | 0.362, 0.043, 1e-3, 2.74, 2.75 | 0.353, 0.052, 1e-5, 1.32, 1.33 | 0.335, 0.065, 1e-3, 0.40, – |
+| η at x = −0.5 (weight 0, body-zone edge): A1, mean [mm] | 60.5, −3.1 | 60.0, −1.0 | 60.9, −12.1 |
+| η at x = −0.5 vs SWENSE basic, 13–23 s: max, rms [mm] | – | 13.2, 5.2 | 33.8, 14.2 |
+| Trough at x = −1, mean of the 5 cycle minima [mm] | −62.1 | −57.9 | −75.5 |
+| Trough at x = −1, error vs plain_L4 (−48.8): mean, worst cycle [mm] | −13.3, −20.0 | **−9.1, −10.9** | −26.6, −26.9 |
+| Surge A1 [mm] | 119.7 | 123.1 | 117.0 |
+| Heave A1 [mm] | 57.9 | 58.1 | 58.8 |
+| Pitch A1 [deg] | 3.88 | **3.61** | 2.91 |
+| Line-1 tension A1 [N] | 0.65 | 0.63 | 0.55 |
+
+**Notes on the table.**
+- **Max-Co cell.** In all three runs it is an air cell beside the box, just above the surface; it is almost all Uc in SWENSE.
+- **Water volume.** The waves entering the tank and the exchange in the relaxation zones are included (Step 0a).
+- **Trough.** Plain L2 basic and geometric have the same trough (−74.5 against −75.5 mm). Plain L2's error comes from
+  its mesh and mean level, not from gravity.
+- **Context.** The original swense_L2 run (stock advector, no brake) took 29 034 steps.
+
+Motions against the references:
+
+| Motion | Experiment | Geometric vs SWENSE basic | Geometric vs plain geometric | SWENSE basic vs experiment | Geometric vs experiment |
+|---|---|---|---|---|---|
+| Surge | 109.1 mm | +2.9 % | +5.2 % | +9.7 % | +12.9 % |
+| Heave | 54.7 mm | +0.3 % | −1.1 % | +6.0 % | +6.3 % |
+| Pitch | 3.17° | −6.9 % | +24.2 % | +22.6 % | **+14.1 %** |
+| Line-1 tension | load cells 0.36–0.49 N | −4.3 % | +13.1 % | – | closer to all cells |
+
+For comparison, SWENSE basic vs plain geometric: surge +2.3 %, heave −1.5 %, pitch +33 %, tension +18 %.
+
+### Verdict against PASS
+
+**Gate A exact; Gate B exact on the tutorial.**
+
+| Moored rule | Result | Detail |
+|---|---|---|
+| Steps ≥ 1.5× fewer than SWENSE basic | **PASS** | 2.54× fewer |
+| Each motion within 5 % of SWENSE basic, or closer to the experiment | **PASS** | surge +2.9 %; heave +0.3 %; pitch −6.9 % but closer to the experiment; tension −4.3 % |
+| Within 5 % of plain geometric | **FAIL** | pitch +24 %, tension +13 %, surge +5.2 %; heave only (−1.1 %) is within |
+
+Geometric narrows the existing gap between SWENSE basic and plain geometric (pitch +33 → +24 %, tension +18 → +13 %),
+but does not close it.
+
 ## Files
 
 - **Runs, builds and scripts:** `/gpfs/hpc-home/projects/dtu_00075/people/sitali/FoamWaveTank_AR1_runs/speed/gravity/`:
@@ -421,4 +553,6 @@ So the moored PASS (steps ÷1.5, motions) is **untested**.
     `advector_vs_stock.txt` compares the advectors);
   - `swwaveB/` holds v2 of the port and `swwave/` v1 (stopped);
   - `coVol.py` computes the max Co per 1 s and the volume drift;
-  - `swmoored/` holds the moored cases, ready and not run.
+  - `swmoored/{basic,geometric}` hold the moored pair; `sw_moored_an.py` writes `swmoored/an.txt`;
+  - `excl/mkvar.py` and `excl/exact.py` build and check the switch variants (runs in `excl2/`);
+  - `tutB/{m0,basic,geometric}` hold Gate B on the tutorial (`run_tut.sh`).
