@@ -265,6 +265,145 @@ experiment): PASS.**
 - **Reflection.** In wave only, Kr rises from 0.11 to 0.13 (Table 1d).
 - **Cost of gh.** Each step costs 15–70 % more, which a cheaper gh build (for example reusing the stencils) could reduce.
 
+## SWENSE (waveIsoFoamSWENSE, Rev1)
+
+Commits `96e1dd9` and `9da2048` on swense-speed-safe, not pushed. Built only with FLUXINATOR_DIR, with the same switch as
+plain waveIsoFoam (fvSchemes `interfaceForces { gravity { model basic | geometric; } }`).
+
+### Step 0a: plain moored runs (no new run)
+
+Max Co per 1 s, from the Co printed before each step:
+
+| s | 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 | 17 | 18 | 19 | 20 | 21 | 22 |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| basic | .53 | .56 | .52 | .53 | .55 | .55 | .57 | .53 | .53 | .52 | .60 | .61 | .56 | .57 | .55 | .56 | .53 | .52 | .58 | .58 | .53 | .52 | .55 |
+| geometric | .78 | .66 | .74 | .60 | .62 | .58 | .60 | .64 | .56 | .62 | .63 | .66 | .57 | .68 | .56 | .66 | .59 | .58 | .57 | .79 | .59 | .66 | .57 |
+
+- **Overshoot.** Geometric overshoots maxCo 0.5 more than basic: up to 0.79 against 0.61. Its steps are about 5× longer,
+  so the Co of the next step is less well predicted.
+- **Water volume.** The domain mean of alpha.water falls by 1.23 % in basic and 1.18 % in geometric over 23 s (maximum
+  deviation 2.28 % in both). This is the wave entering the tank and the exchange in the relaxation zones, not a
+  conservation error: the two runs end 0.05 % apart.
+
+### Step 0b: where gravity enters Rev1 (line numbers at `9808997`)
+
+- **Solve, complementary term:**
+  - `swenseUcEqn.H:416`: `-ghf*snGrad(Drho)` in the Uc momentum equation;
+  - `swensePcEqn.H:32`: `phig = -ghf*snGrad(Drho)*rAUf*|Sf|`.
+- **Solve, incident face term** (`faceG = snGrad(pInc - rhoI gh) + ghf snGrad(rhoI)`, `swenseUcEqn.H:303`). It reaches
+  the Uc and pc equations as `faceLim = (1 - lamf) faceG` wherever lam < 1. **limitedClosure and plainBodyZone are on in
+  both the Day 4 wave-only case and swense_L2,** so this term is active: in the body zone and in the limited cells the
+  solver solves the total equation through it.
+- **Discrete incident hydrostatics** (`swenseHydroDiscrete.H:33,50`; on in Day 4 wave-only through `incidentHydrostatic
+  discrete`, off in swense_L2): the column march uses `ghf`, so that the hydrostatic part of faceG is exactly 0.
+- **Incident pressure balance** (`swenseBalanceFlux.H:27`, off in both cases): `ghf*snGrad(rhoI)`.
+- **Cell-centre gh** (unchanged by the port):
+  - `p = pInc + pc + Drho gh` and `p_rgh = p - rho gh`: `swensePcEqn.H:115,119,122`, `swenseTimeLoop.H:190-191`,
+    `swenseSetup.H:360-379,991-992`;
+  - `pcAtmosphereConsistent`: `swensePcEqn.H:42`;
+  - reset in zone: `swenseResetInZone.H:66,108,112,139`.
+- **Definitions and the moving mesh:** `swenseSetup.H:351-352`, `swenseTimeLoop.H:77-78`.
+- **Logs only** (keep ghf): `swenseUcEqn.H:259`, `swenseZoneSourceLog.H:28`, `swenseUcCellLog.H:116`, `swenseBudget.H:105`,
+  `swenseTheorem.H:66,98`.
+
+My first plan treated faceG and the discrete hydrostatics as switches that are off by default. Both are on in these
+cases; see Gate B.
+
+### Step 0c: the gravityModel API of fluxinator
+
+- **Names are fixed.** The geometric model reads the registered `"reconstructionScheme"` and the volScalarField `"rho"`
+  from the mesh registry. `calculateGhf()` is private; only `force()` and `ghf()` are public.
+- **Two isoAdvectors.** The alpha1 advector, built first, registers its reconstruction under that name. The alphaI one
+  fails to register, silently, exactly as with the two stock isoAdvections now.
+- **Adapter (`swenseGeometricGravity.H`), no copied source.** There is one model instance per interface. Around the alphaI
+  instance's `force()` the registry is swapped:
+  - alpha1's reconstruction is checked out and alphaI's checked in;
+  - rho is renamed to a temporary name and rhoI to `"rho"`;
+  - both are restored after the call, and `ghf()` is kept as ghI_f.
+
+### Implementation
+
+With the entry, both alpha1 and alphaI are advected by the isoAdvector of fluxinatorVoF, through the advector wrapper of
+waveIsoFoam (which gains `advect(Sp)` and `reconstruction()`).
+
+- **basic:** every term is unchanged, apart from the forced reconstruction below.
+- **geometric:**
+  - **Uc and pc:** `-(ghA_f snGrad(rho) - ghI_f snGrad(rhoI))` in place of `-ghf snGrad(Drho)`.
+  - **faceG, the discrete hydrostatic march and the balance flux:** ghI_f in place of ghf. So where the closure adds faceG
+    back, the total is the geometric `-ghA_f snGrad(rho)`.
+  - **pc and p:** they keep the cell-centre gh.
+- **Forced reconstruction.** Both fractions are reconstructed again, forced, once per alpha update. The fluxinator advector
+  reconstructs at the end of `advect()`, but SWENSE changes alpha1 (relaxation) and alphaI (reset) after that.
+
+### Gate A: switch off — PASS
+
+The hooked build without the entry is bit-identical to master `0da9a16`, built from an export, on the Day 4 SWENSE
+wave-only case:
+- 218 steps to 2.5 s;
+- Time, deltaT, Courant and `SWENSE check` lines identical;
+- 451 files in the time directories and postProcessing identical.
+
+The check was repeated after each code change.
+
+### Gate B: pure waves, switch on — FAIL as specified
+
+**The premise does not hold in this case, even on master.**
+- In master, Uc is 2.1e-4 m/s at step 1 and alpha1 − alphaI is 6.9e-6 from step 2. Later these reach about 1 m/s and
+  0.3–0.6.
+- The cause is the reset and relaxation of alphaI and the limited closure.
+- So "Uc = 0 and alpha1 = alphaI every step" cannot hold for basic either.
+
+**What holds exactly.** Where alpha1 = alphaI bit for bit (step 1, the only such step), the geometric run gives
+max|ghfA − ghfI| = 0 and max|F| = 0. The two gh fields and the two products are identical, as designed.
+
+**Three versions of the port** (Day 4 SWENSE wave-only, 23 s, serial; all with the fluxinator advector):
+
+| | basic | geometric v1 (stale reconstruction) | geometric v2 (faceG with ghf) | geometric v3 (final) |
+|---|---|---|---|---|
+| Steps to 23 s | 2 021 | (stopped at 2.2 s: dt 8× below basic) | 7 204 | **2 059** |
+| Wall time | 154 s | – | 470 s | 159 s |
+| max\|Uc\| median over steps | 0.93 m/s | about 7.9 m/s (at 2 s) | 3.96 m/s | 1.10 m/s |
+| Mean air \|Uc\| (band \|z\| < 0.29), median | 0.094 m/s | – | 0.372 m/s | 0.099 m/s |
+| max\|Δη\| vs basic, 10 gauges | – | – | 1.7–9.2 mm | **2.4–5.8 mm** |
+
+- **v1: stale reconstruction.** gh came from interfaces reconstructed before the relaxation and reset. The term was then
+  non-zero where alpha1 = alphaI after relaxation.
+- **v2: faceG with ghf.** In the closure cells the total gravity was `-ghA_f snGrad(rho) + (ghI_f − ghf) snGrad(rhoI)`.
+  The largest Uc sat in air cells with alpha1 ≈ 0 and alphaI 0.02–0.3.
+
+Final version (v3), first-harmonic wave height over 13.04–23 s:
+
+| x [m] | −2.0 | −1.5 | −1.0 | −0.5 | −0.25 | 0.25 | 0.5 | 1.0 | 1.5 | 2.0 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Stock master-equivalent (Day 4 `wave_off`), H1 [mm] | 121.0 | 117.6 | 118.5 | 120.3 | 119.7 | 116.0 | 114.2 | 117.4 | 116.6 | 118.0 |
+| Basic, fluxinator advector, H1 [mm] | 121.0 | 117.5 | 118.4 | 120.3 | 119.7 | 116.0 | 114.3 | 117.4 | 116.6 | 118.0 |
+| Geometric, H1 [mm] | 120.5 | 119.4 | 119.6 | 119.8 | 119.5 | 117.4 | 115.7 | 117.6 | 116.8 | 118.0 |
+| Geometric vs basic | −0.4 % | +1.6 % | +1.0 % | −0.5 % | −0.2 % | +1.2 % | +1.2 % | +0.2 % | +0.1 % | −0.1 % |
+| max\|Δη\| geometric vs basic, 0–23 s [mm] | 2.4 | 3.5 | 2.9 | 3.1 | 2.6 | 3.3 | 5.8 | 4.7 | 5.5 | 3.7 |
+
+- **The 0.1 mm criterion is out of reach in this case for any change.** Swapping only the advector (stock → fluxinator,
+  both basic) already moves the gauges by 1.2–2.8 mm, although H1 changes by at most 0.1 %.
+- **Geometric changes H1 by −0.5 to +1.6 %.** That is within the 2 % stop rule used for plain in round 1.
+- **No gain in wave-only SWENSE.** Steps are +2 %, and the air |Uc| is unchanged.
+
+### Step 3: moored L2
+
+**Not run (stop rule of Gate B).** The cases are ready in `speed/gravity/swmoored/{basic,geometric}`:
+- the swense_L2 mesh and settings;
+- the atmosphere brake (pc totalPressure U Uc phi phiComp; Uc pressureInletOutletVelocity phi phiComp);
+- the gravity entry.
+
+Each is run with `run_swmoored.sh <case> sw1 2`.
+
+### Verdict against PASS
+
+**Gate A exact: yes. Gate B exact: no.**
+- Only the exactness invariant holds (F = 0 where alpha1 = alphaI).
+- The gauges differ from basic by up to 5.8 mm, but the 0.1 mm limit is unreachable because the case is not
+  pure-SWENSE.
+
+So the moored PASS (steps ÷1.5, motions) is **untested**.
+
 ## Files
 
 - **Runs, builds and scripts:** `/gpfs/hpc-home/projects/dtu_00075/people/sitali/FoamWaveTank_AR1_runs/speed/gravity/`:
@@ -275,3 +414,11 @@ experiment): PASS.**
   - `kr.py` computes Table 1d;
   - `moored/{m0,basic,geo}` hold the moored runs (`run_moored.sh`); `moored_an.py` computes Tables 2a and 2b (output in
     `moored/an.txt`); `fig_geo_exp.py` makes `moored/geo_vs_exp.png`.
+- **SWENSE runs and scripts** (same directory):
+  - `build/build_swense.sh` builds sm0 (master `0da9a16` export) and sw1 (hooked branch); libraries go to `build/libs/`;
+  - `swgateA2/sm0` and `swgateA4/sw1` are the Gate A runs (`swgate_cmp.py`);
+  - `swwaveD/{basic,geometric}` hold the final Gate B runs (`swgateB.py` writes `gateB.txt`; `swH.py` writes `H.txt`;
+    `advector_vs_stock.txt` compares the advectors);
+  - `swwaveB/` holds v2 of the port and `swwave/` v1 (stopped);
+  - `coVol.py` computes the max Co per 1 s and the volume drift;
+  - `swmoored/` holds the moored cases, ready and not run.
