@@ -22,7 +22,8 @@ Description
     isoAdvection of OpenFOAM (geometricVoF) or the isoAdvector of fluxinator
     (fluxinatorVoF), whose interface reconstruction the geometric gravity
     model reads. The solver's calls (advect, getRhoPhi, surf().reconstruct(),
-    surf().mapAlphaField()) go to the selected one.
+    surf().mapAlphaField()) go to the selected one. waveIsoFoamSWENSE uses
+    it for alpha1 and alphaI (advect with Sp, reconstruction()).
 
     The two libraries have headers of the same names and include guards, so
     they cannot be included in one source file: the fluxinatorVoF advector is
@@ -80,6 +81,32 @@ public:
         {
             stock_->advect(Sp, Su);
         }
+    }
+
+    //- With the source Sp (waveIsoFoamSWENSE: Sp = div(flux))
+    void advect(const volScalarField& Sp, const zeroField& Su)
+    {
+        if (fluxinator_)
+        {
+            fluxinator_->advect(Sp);
+        }
+        else
+        {
+            stock_->advect(Sp, Su);
+        }
+    }
+
+    //- The reconstruction of the fluxinatorVoF advector (the geometric
+    //  gravity model of waveIsoFoamSWENSE swaps it in the registry)
+    regIOobject& reconstruction()
+    {
+        if (!fluxinator_)
+        {
+            FatalErrorInFunction
+                << "Only the isoAdvector of fluxinatorVoF has a reconstruction"
+                << " for the gravity models" << exit(FatalError);
+        }
+        return fluxinator_->reconstruction();
     }
 
     tmp<surfaceScalarField> getRhoPhi

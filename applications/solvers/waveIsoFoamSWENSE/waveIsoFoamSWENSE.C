@@ -14,6 +14,10 @@ Description
 #include "fvCFD.H"
 #include "dynamicFvMesh.H"
 #include "isoAdvection.H"
+#ifdef FLUXINATOR_GRAVITY
+    #include "waveIsoAdvector.H"
+    #include "swenseGeometricGravity.H"
+#endif
 #include "EulerDdtScheme.H"
 #include "localEulerDdtScheme.H"
 #include "CrankNicolsonDdtScheme.H"

@@ -58,6 +58,12 @@ public:
         advector_.advect(Sp, Su);
     }
 
+    void advect(const volScalarField& Sp) override
+    {
+        const zeroField Su;
+        advector_.advect(Sp, Su);
+    }
+
     tmp<surfaceScalarField> getRhoPhi
     (
         const dimensionedScalar& rho1,
@@ -75,6 +81,11 @@ public:
     void mapAlphaField() override
     {
         advector_.surf().mapAlphaField();
+    }
+
+    regIOobject& reconstruction() override
+    {
+        return advector_.surf();
     }
 };
 

@@ -1,3 +1,4 @@
 waveIsoFoamSWENSE.C
+swenseFluxinatorVoF.C
 
 EXE = $(FOAM_USER_APPBIN)/waveIsoFoamSWENSE

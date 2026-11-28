@@ -413,7 +413,11 @@
          ==
             fvc::reconstruct
             (
+            #ifdef FLUXINATOR_GRAVITY
+                (gravityFc - fvc::snGrad(pc))*mesh.magSf()
+            #else
                 (-ghf*fvc::snGrad(Drho) - fvc::snGrad(pc))*mesh.magSf()
+            #endif
               - faceLim
             )
         );

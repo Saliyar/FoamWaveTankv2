@@ -120,6 +120,12 @@ while (runTime.run())
             phi = phiComp + phiInc - meshPhi;
         }
 
+        // Built with fluxinator: the complementary gravity term of the
+        // selected model (waveIsoFoamSWENSE/swenseGravityForce.H)
+        #ifdef FLUXINATOR_GRAVITY
+        #include "swenseGravityForce.H"
+        #endif
+
         #include "swenseUcEqn.H"
 
         while (pimple.correct())

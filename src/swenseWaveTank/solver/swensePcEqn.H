@@ -26,10 +26,15 @@
     }
 
     // Restoring force of the displaced interface, -gh_f snGrad(Drho)
+    // (built with fluxinator: gravityFc of swenseGravityForce.H)
     surfaceScalarField phig
     (
         "phig",
+    #ifdef FLUXINATOR_GRAVITY
+        gravityFc*rAUf*mesh.magSf() - faceLim*rAUf
+    #else
         -ghf*fvc::snGrad(Drho)*rAUf*mesh.magSf() - faceLim*rAUf
+    #endif
     );
 
     phiHbyA += phig;

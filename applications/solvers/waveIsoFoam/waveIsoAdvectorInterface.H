@@ -20,7 +20,8 @@ Description
     The isoAdvector of fluxinatorVoF as waveIsoAdvector (waveIsoAdvector.H)
     sees it. No header of geometricVoF or fluxinatorVoF is included here, so
     both waveIsoFoam.C (geometricVoF) and waveIsoAdvectorFluxinatorVoF.C
-    (fluxinatorVoF) can include it.
+    (fluxinatorVoF) can include it. waveIsoFoamSWENSE compiles the same
+    waveIsoAdvectorFluxinatorVoF.C for its two advectors (alpha1, alphaI).
 
 \*---------------------------------------------------------------------------*/
 
@@ -30,6 +31,7 @@ Description
 #include "volFields.H"
 #include "surfaceFields.H"
 #include "autoPtr.H"
+#include "regIOobject.H"
 
 namespace Foam
 {
@@ -43,6 +45,9 @@ public:
     //- Advect alpha with Sp = Su = 0
     virtual void advect() = 0;
 
+    //- Advect alpha with the source Sp and Su = 0 (waveIsoFoamSWENSE)
+    virtual void advect(const volScalarField& Sp) = 0;
+
     virtual tmp<surfaceScalarField> getRhoPhi
     (
         const dimensionedScalar& rho1,
@@ -52,6 +57,10 @@ public:
     virtual void reconstruct(bool forceUpdate) = 0;
 
     virtual void mapAlphaField() = 0;
+
+    //- The interface reconstruction (an IOdictionary named
+    //  "reconstructionScheme", which the geometric gravity model looks up)
+    virtual regIOobject& reconstruction() = 0;
 
     //- Construct the isoAdvector of fluxinatorVoF
     //  (waveIsoAdvectorFluxinatorVoF.C)

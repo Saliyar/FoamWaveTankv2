@@ -46,3 +46,22 @@ EXE_LIBS = \
     -lgslcblas \
     -lswenseWaveTank_dyn \
     -Wl,--unresolved-symbols=ignore-in-shared-libs   # FFTW comes from libGrid2Grid.so (RPATH /usr/lib64)
+
+/* Gravity models of fluxinator (github.com/isoAdvector/fluxinator), only
+   when FLUXINATOR_DIR is set: the interfaceForces.gravity entry of fvSchemes
+   then selects the model (basic, geometric) and both volume fractions are
+   advected by the isoAdvector of fluxinatorVoF. The advector wrapper is that
+   of waveIsoFoam. Without FLUXINATOR_DIR the solver is unchanged. */
+ifneq ($(FLUXINATOR_DIR),)
+FLUXINATOR_LIBBIN ?= $(FLUXINATOR_DIR)/platforms/$(WM_OPTIONS)/lib
+EXE_INC += \
+    -DFLUXINATOR_GRAVITY \
+    -I../waveIsoFoam \
+    -I$(FLUXINATOR_DIR)/src/fluxinatorVoF/lnInclude \
+    -I$(FLUXINATOR_DIR)/src/gravityModels/lnInclude
+EXE_LIBS += \
+    -L$(FLUXINATOR_LIBBIN) \
+    -lfluxinatorVoF \
+    -lgravityModels \
+    -Wl,-rpath,$(FLUXINATOR_LIBBIN)
+endif
