@@ -50,3 +50,20 @@ EXE_LIBS = \
     -L$(WAVES_GSL_LIB) \
     -lgsl \
     -lgslcblas
+
+/* Gravity models of fluxinator (github.com/isoAdvector/fluxinator), optional:
+   with FLUXINATOR_DIR set to a built fluxinator, waveIsoFoam selects a gravity
+   model in system/fvSchemes (interfaceForces.gravity, createGravityModel.H).
+   Without it waveIsoFoam is built as before. */
+ifneq ($(FLUXINATOR_DIR),)
+FLUXINATOR_LIBBIN ?= $(FLUXINATOR_DIR)/platforms/$(WM_OPTIONS)/lib
+EXE_INC += \
+    -DFLUXINATOR_GRAVITY \
+    -I$(FLUXINATOR_DIR)/src/fluxinatorVoF/lnInclude \
+    -I$(FLUXINATOR_DIR)/src/gravityModels/lnInclude
+EXE_LIBS += \
+    -L$(FLUXINATOR_LIBBIN) \
+    -lfluxinatorVoF \
+    -lgravityModels \
+    -Wl,-rpath,$(FLUXINATOR_LIBBIN)
+endif

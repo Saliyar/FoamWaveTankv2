@@ -1,3 +1,4 @@
 waveIsoFoam.C
+waveIsoAdvectorFluxinatorVoF.C
 
 EXE = $(WAVES_APPBIN)/waveIsoFoam

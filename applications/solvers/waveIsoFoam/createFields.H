@@ -133,7 +133,11 @@ mesh.setFluxRequired(alpha1.name());
 #include "createMRF.H"
 #include "createFvOptions.H"
 
+#ifdef FLUXINATOR_GRAVITY
+    #include "createGravityModel.H"
+#else
 isoAdvection advector(alpha1, phi, U);
+#endif
 
 relaxationZone relaxing(mesh, U, alpha1);
 

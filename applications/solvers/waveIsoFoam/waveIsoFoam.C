@@ -67,6 +67,11 @@ Description
 #include "fvcSmooth.H"
 #include "dynamicRefineFvMesh.H"
 
+#ifdef FLUXINATOR_GRAVITY
+    #include "waveIsoAdvector.H"
+    #include "gravityModel.H"
+#endif
+
 #include "relaxationZone.H"
 #include "externalWaveForcing.H"
 
@@ -181,6 +186,10 @@ int main(int argc, char *argv[])
             {
                 continue;
             }
+
+            #ifdef FLUXINATOR_GRAVITY
+                #include "gravityForce.H"
+            #endif
 
             #include "UEqn.H"
 
