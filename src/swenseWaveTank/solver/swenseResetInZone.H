@@ -56,6 +56,9 @@
     tmp<volScalarField> tpIncA;
     if (hydroDiscrete)
     {
+        #ifdef FLUXINATOR_GRAVITY
+        const surfaceScalarField& ghfHydro = ghf;
+        #endif
         #include "swenseHydroDiscrete.H"
         tpIncA = tmp<volScalarField>(new volScalarField("pIncA", pIncD));
     }
@@ -104,6 +107,9 @@
     scalarField dpc(mesh.nCells());
     if (hydroDiscrete)
     {
+        #ifdef FLUXINATOR_GRAVITY
+        const surfaceScalarField& ghfHydro = ghf;
+        #endif
         #include "swenseHydroDiscrete.H"
         dpc = pShiftA - (pIncD.primitiveField() + Drho.primitiveField()*gh.primitiveField());
     }

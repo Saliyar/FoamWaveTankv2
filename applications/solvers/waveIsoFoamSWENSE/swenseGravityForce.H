@@ -26,6 +26,13 @@ const surfaceScalarField gravityFc
   : -ghf*fvc::snGrad(Drho)
 );
 
+// gh_f of the incident terms (faceG of swenseUcEqn.H, swenseHydroDiscrete.H,
+// swenseBalanceFlux.H): of the alphaI interface with the geometric model, so
+// that where the closure adds the incident face term back (limitedClosure,
+// plainBodyZone) the sum is the geometric total -ghA_f snGrad(rho); ghf
+// otherwise
+const surfaceScalarField& ghfInc = geoGravity ? geoGravity->ghfI() : ghf;
+
 if (geoGravity && pimple.firstIter())
 {
     // Exactness check: alpha1 = alphaI must give 0

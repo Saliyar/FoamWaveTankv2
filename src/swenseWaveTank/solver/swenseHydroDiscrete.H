@@ -12,6 +12,10 @@
 // step the march uses the current gh_f of each face and the current eta and
 // side pressure at the moved points. A column whose top face is a wall (the
 // cells under a body) starts from the analytic value in its top cell.
+// Built with fluxinator, gh_f is ghfHydro, set by the includer: ghfInc of
+// swenseGravityForce.H in swenseUcEqn.H (the alphaI interface with the
+// geometric gravity model, ghf otherwise), ghf in swenseResetInZone.H (run
+// before the gravity term of the step; its pIncD is rebuilt in swenseUcEqn.H).
 {
     incident.sidePressure(pHydA, pDynD);
 
@@ -30,7 +34,11 @@
         }
         else
         {
+        #ifdef FLUXINATOR_GRAVITY
+            P[c] = P[a] - ghfHydro[colFace[c]]*(rI[c] - rI[a]);
+        #else
             P[c] = P[a] - ghf[colFace[c]]*(rI[c] - rI[a]);
+        #endif
         }
     }
 
@@ -47,7 +55,11 @@
 
         const labelUList& fc = mesh.boundary()[patchi].faceCells();
         const scalarField& rb = rhoI.boundaryField()[patchi];
+    #ifdef FLUXINATOR_GRAVITY
+        const scalarField& gb = ghfHydro.boundaryField()[patchi];
+    #else
         const scalarField& gb = ghf.boundaryField()[patchi];
+    #endif
 
         forAll(pb, i)
         {

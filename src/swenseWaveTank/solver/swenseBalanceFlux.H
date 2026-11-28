@@ -21,10 +21,16 @@ const volVectorField rIBalanceCell
   - viscUI(muOf(alphaI)())
 );
 
+// Built with fluxinator: ghfInc of swenseGravityForce.H (alphaI interface
+// with the geometric gravity model, ghf otherwise)
 const surfaceScalarField GIBalance
 (
     "GIBalance",
+#ifdef FLUXINATOR_GRAVITY
+    ghfInc*fvc::snGrad(rhoI) + fvc::snGrad(incident.pInc() - rhoI*gh)
+#else
     ghf*fvc::snGrad(rhoI) + fvc::snGrad(incident.pInc() - rhoI*gh)
+#endif
 );
 
 const surfaceScalarField PhiRI

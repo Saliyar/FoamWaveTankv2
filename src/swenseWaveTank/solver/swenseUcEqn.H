@@ -231,6 +231,9 @@
     // Discrete incident hydrostatics (incidentHydrostatic discrete): pIncD
     if (hydroDiscrete)
     {
+        #ifdef FLUXINATOR_GRAVITY
+        const surfaceScalarField& ghfHydro = ghfInc;
+        #endif
         #include "swenseHydroDiscrete.H"
     }
 
@@ -297,10 +300,16 @@
       : tpIncClosure() - rhoI*gh
     );
 
+    // Built with fluxinator: ghfInc is gh_f of the alphaI interface with
+    // the geometric model, ghf otherwise (swenseGravityForce.H)
     surfaceScalarField faceG
     (
         "faceG",
+    #ifdef FLUXINATOR_GRAVITY
+        (fvc::snGrad(tpIncRgh()) + ghfInc*fvc::snGrad(rhoI))
+    #else
         (fvc::snGrad(tpIncRgh()) + ghf*fvc::snGrad(rhoI))
+    #endif
        *mesh.magSf()
     );
 
