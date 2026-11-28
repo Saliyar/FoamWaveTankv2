@@ -3,12 +3,13 @@
 **Question.** Does fluxinator's geometric gravity model remove the spurious air velocity just above the free surface? That
 velocity sets the time step in plain and SWENSE runs (`diag/speed_L2.md`).
 
-**Answer.** Partly, and the test stopped at step 2:
-- Max air |U| near the surface: about 2× lower.
-- Steps: 1.42× fewer.
-- Wave height: changes by more than 2 % at 3 of 10 gauges, which triggers the stop rule.
+**Answer.** Yes:
+- **Wave only:** max air |U| near the surface ÷2.1 and steps ÷1.42. H moves by 2–3 % at 3 of 10 gauges, from more
+  reflection (Kr 0.11 → 0.13).
+- **Moored box L2:** air |U| ÷3.9, steps ÷5.1 and wall time ÷2.9. Pitch drops from 1.9× the experiment to 0.92× of it.
+  The moored PASS rule holds.
 
-The moored case (step 3) was not run. Plain waveIsoFoam only: no SWENSE change, nothing on master, Training repo untouched.
+Plain waveIsoFoam only: no SWENSE change, nothing on master, Training repo untouched.
 
 ## Step 0: fluxinator
 
@@ -153,17 +154,116 @@ centre is 0–0.1 m above the local surface. The surface is eta(x) = z_bottom + 
 - **Cost per step.** It is 15 % higher, against the README's 3–6 %. The pressure iterations are unchanged, so the extra
   time is in building gh: interface marking, rings and stencils on every call.
 
-## Step 3: moored box L2
+## Step 2b: reflection fit, wave only (no new run)
 
-Not run: the step 2 stop rule applies.
+**Method.**
+- At each of the 10 gauges, fit the 13.04–23 s signal by least squares with a mean and 3 harmonics of T. The
+  first-harmonic complex amplitude is Z(x).
+- Fit Z(x) = a_I e^{−ikx} + a_R e^{+ikx}, with Kr = |a_R|/|a_I|, in three ways:
+  - all 10 gauges, k from linear theory (L = 4.040 m);
+  - all 10 gauges, k fitted;
+  - each gauge pair (Goda–Suzuki), skipping pairs with |sin(k Δx)| < 0.3, which leaves 41 pairs.
+- Script: `speed/gravity/kr.py`; output: `wave/kr.txt`.
+
+**Table 1d: incident wave and reflection.**
+
+| | m0 | basic | geo |
+|---|---|---|---|
+| Incident H_I (all 10, linear k) | 0.1137 m | 0.1137 m | 0.1135 m (−0.2 %) |
+| **Kr, all 10, linear k** | 0.108 | **0.110** | **0.131** |
+| Misfit of the linear-k fit (RMS, relative to \|Z\|) | 7.0 % | 7.0 % | 7.2 % |
+| Kr, all 10, k fitted | 0.102 | 0.104 | 0.125 |
+| Fitted wavelength | 4.168 m | 4.168 m | 4.171 m |
+| Misfit of the fitted-k fit | 3.7 % | 3.7 % | 4.0 % |
+| Kr, gauge pairs: median (IQR) | 0.114 (0.089–0.147) | 0.114 (0.090–0.147) | 0.133 (0.108–0.175) |
+
+**What this shows.**
+- **More reflection, same incident wave.** The incident wave is the same in all three runs (within 0.2 %). Geometric
+  gravity raises the reflection coefficient from 0.110 to 0.131, about +0.02 or +19 %, whichever fit is used.
+- **That explains the H changes.** The stronger along-tank H pattern in Table 1b comes from this extra reflected wave,
+  not from a change in the incident wave. This is unlike the README's Co problem, which changed the wave height itself.
+- **Wavelength.** The fitted wavelength is 3.2 % longer than linear theory in all three runs, so that comes from the base
+  scheme and mesh, not from the gravity model.
+
+## Step 3: moored box L2 (AR1 plain L2, Day 4 moored regular wave)
+
+**Runs.**
+- Mesh: the AR1 L2 mesh copied from `FoamWaveTank_AR1_runs/plain_L2` (4068 cells).
+- Settings: 23 s, maxCo 0.5, 2 cores, fields written every 1 s.
+- m0, basic and geo ran at the same time on g-04-c0286, with the same builds as step 2.
+- m0 reproduces the original plain_L2 step count exactly (23 265 steps).
+
+**Measurements.**
+- **Max-Co cell:** Co rebuilt from the written phi with the AR1 `speed/a3.py`.
+- **Max air |U|:** air cells (α < 0.5) above, and within 0.1 m of, the nearest interface-cell centre (0.01 < α < 0.99),
+  taken at every 1 s write. This mesh has refinement, so the column method of Table 1a does not apply.
+- **K:** the time mean of Co/dt_prev over 1–23 s, as in `speed_L2.md`. It reproduces 516 1/s for plain_L2.
+- **Motions:** first-harmonic amplitude A1 over 13.04–23 s (fit of a mean + 3 harmonics). The experiment (Wu et al.
+  BOX3) is fitted over 30–39.97 s, as in the AR1 series.
+
+**Table 2a: cost and time step.**
+
+| | m0 | basic | geo |
+|---|---|---|---|
+| Steps | 23 265 | 23 447 | **4 586 (÷5.11 vs basic)** |
+| Cost per step | 37.3 ms | 35.4 ms | 60.2 ms (+70 %) |
+| ExecutionTime / wall time | 868 / 894 s | 830 / 849 s | 276 / 293 s (÷2.9) |
+| K = Co/dt, time mean 1–23 s | 516 1/s | 521 1/s | 101 1/s |
+| Max-Co cell, t = 5 s (x, z, α1, \|U\|) | −0.377, 0.041, 1e-6, 2.16 m/s | −0.377, 0.041, 4e-7, 2.17 m/s | −0.339, 0.026, 0, 0.96 m/s |
+| Max-Co cell, t = 12 s | 0.341, 0.080, 1e-3, 2.55 m/s | 0.386, 0.012, 2e-3, 3.39 m/s | 0.339, 0.015, 1e-3, 0.33 m/s |
+| Max-Co cell, t = 20 s | 0.344, 0.079, 6e-4, 2.56 m/s | 0.351, 0.072, 5e-4, 2.58 m/s | 0.335, 0.065, 1e-3, 0.40 m/s |
+| Max air \|U\| near the surface, 3–23 s writes: mean (max) | 3.53 (4.34) m/s | 3.51 (4.36) m/s | **0.89 (1.70) m/s, ÷3.9** |
+
+- **The max-Co cell stays in the same place.** In all three runs it is an air cell beside the box, just above the free
+  surface (|x| ≈ 0.34–0.39 m).
+- **But the velocity there drops.** With geometric gravity, |U| in that cell falls from 2.2–3.4 m/s to 0.3–1.0 m/s.
+- **What then sets the step.** The binding Co then comes from small cells near the box and the mesh-relative flux, not
+  from spurious velocity.
+- **Cost per step.** It rises 70 % here (15 % in wave only), while the linear solves per step are unchanged (p_rgh 170
+  against 168 iterations). The extra time is the gh build on every call: interface marking, rings and the parallel
+  stencil setup.
+- **Net result.** The run is still 2.9× faster in wall time.
+
+**Table 2b: motions. A1 with the mean in brackets; window 13.04–23 s.**
+
+| Quantity | m0 | basic | geo | Experiment A1 | geo vs basic | basic vs exp | geo vs exp |
+|---|---|---|---|---|---|---|---|
+| Surge A1 [mm] | 117.6 (13.0) | 118.4 (13.2) | 117.0 (8.2) | 109.1 | −1.2 % | +8.5 % | +7.3 % |
+| Heave A1 [mm] | 56.7 (−12.5) | 56.8 (−12.5) | 58.8 (−11.7) | 54.7 | +3.5 % | +3.9 % | +7.5 % |
+| Pitch A1 [deg] | 6.37 (2.81) | 6.07 (2.76) | 2.91 (0.59) | 3.17 | **−52 %** | **+92 %** | **−8 %** |
+| Line-1 tension A1 [N] | 0.59 (0.74) | 0.60 (0.75) | 0.55 (0.72) | 0.36–0.49* | −7.5 % | above all | above all, but closer |
+
+\*Experiment load cells A1: 0.400 / 0.360 / 0.492 / 0.460 N. Which channel is line 1 is unknown. All four are below both
+runs, so geo (0.55 N) is closer to the experiment than basic (0.60 N), whichever channel it is.
+
+**What the motions show.**
+- **Pitch is the large change.** Standard gravity gives about twice the measured pitch amplitude, in both m0 and basic.
+  Geometric gravity gives 2.91° against 3.17° measured. The geo time trace still peaks at about 7–8° against about 4°
+  measured, so a strong higher harmonic remains (figure).
+- **Surge is unchanged.**
+- **Heave rises 3.5 %.** That moves it slightly further from the experiment, but it stays within 5 % of basic.
+- **Mean offsets.** The mean surge and mean pitch offsets also drop (13 → 8 mm, 2.8° → 0.6°).
+- **Figure:** `/gpfs/hpc-home/projects/dtu_00075/people/sitali/FoamWaveTank_AR1_runs/speed/gravity/moored/geo_vs_exp.png`
+  (geo and master plain L2 against the experiment).
 
 ## Verdict against PASS
 
-**FAIL, stopped at step 2:**
+**First round (wave only): FAIL, stopped at step 2.**
 - **H within 2 % of standard: no.** 3 of 10 gauges are off by 2.1–3.1 %, though the mean is +0.3 %.
 - **Max air \|U\| down by at least 2×: yes** (÷2.1 mean, ÷2.2 peak).
-- **Moored steps down by at least 1.5×: not tested.** Wave-only steps are down only 1.42×.
-- **Motions: not tested.**
+- **Moored steps and motions:** not run in this round.
+
+**Second round, moored rule (steps ≥ 1.5× fewer than basic; each motion within 5 % of basic or closer to the
+experiment): PASS.**
+- **Steps:** ÷5.1 (4 586 against 23 447). Wall time is ÷2.9.
+- **Surge:** −1.2 % from basic.
+- **Heave:** +3.5 % from basic.
+- **Pitch:** −52 % from basic, but −8 % from the experiment against +92 % for basic.
+- **Line-1 tension:** −7.5 % from basic, and closer to all four experimental load cells.
+
+**Open points before porting to SWENSE:**
+- **Reflection.** In wave only, Kr rises from 0.11 to 0.13 (Table 1d).
+- **Cost of gh.** Each step costs 15–70 % more, which a cheaper gh build (for example reusing the stencils) could reduce.
 
 ## Files
 
@@ -171,4 +271,7 @@ Not run: the step 2 stop rule applies.
   - `build/build_plain.sh` builds m0 (master export), g1 (hooked) and s0 (branch without fluxinator);
   - `gate/` holds the 135-step bit-identity runs;
   - `wave/{m0,basic,geo}` hold the 23 s runs;
-  - `airU.py` computes Table 1a; `wave/H.txt` is the output of the Training `Tools/compareSWENSE.py waves`.
+  - `airU.py` computes Table 1a; `wave/H.txt` is the output of the Training `Tools/compareSWENSE.py waves`;
+  - `kr.py` computes Table 1d;
+  - `moored/{m0,basic,geo}` hold the moored runs (`run_moored.sh`); `moored_an.py` computes Tables 2a and 2b (output in
+    `moored/an.txt`); `fig_geo_exp.py` makes `moored/geo_vs_exp.png`.
