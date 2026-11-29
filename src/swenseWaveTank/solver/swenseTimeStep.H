@@ -38,6 +38,30 @@
         const scalar dt = runTime.deltaTValue();
 
         CoNumS = 0.5*gMax(sumPhi/mesh.V().field())*dt;
+
+        if (ucCellLogCo)
+        {
+            const scalarField rate(sumPhi/mesh.V().field());
+            coMaxCell = findMax(rate);
+            const label c = coMaxCell;
+            const cell& faces = mesh.cells()[c];
+            label fMax = -1; scalar pMax = -1;
+            for (const label f : faces)
+            {
+                if (f < mesh.nInternalFaces() && mag(phi[f]) > pMax) { pMax = mag(phi[f]); fMax = f; }
+            }
+            Info<< "COLOG t " << runTime.value() << " Co " << 0.5*rate[c]*dt << " cell " << c
+                << " x " << mesh.C()[c].x() << " z " << mesh.C()[c].z()
+                << " a1 " << alpha1[c] << " aI " << alphaI[c]
+                << " U " << mag(U[c]) << " Uc " << mag(Uc[c]) << " UI " << mag(incident.UInc()[c]);
+            if (fMax >= 0)
+            {
+                const scalar A = mesh.magSf()[fMax];
+                Info<< " face phi/A " << phi[fMax]/A << " phiComp/A " << phiComp[fMax]/A
+                    << " phiInc/A " << phiInc[fMax]/A << " meshPhi/A " << meshPhi[fMax]/A;
+            }
+            Info<< endl;
+        }
         meanCoNumS = 0.5*(gSum(sumPhi)/gSum(mesh.V().field()))*dt;
         alphaCoNumS = 0.5*gMax(sumPhiI/mesh.V().field())*dt;
         meanAlphaCoNumS = 0.5*(gSum(sumPhiI)/gSum(mesh.V().field()))*dt;

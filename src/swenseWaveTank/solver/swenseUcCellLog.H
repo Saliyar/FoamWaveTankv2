@@ -13,7 +13,7 @@
 //   clo   cell closure (1 - lam)[ddt(rhoI UI) + div(rhoPhiI UI) - V(alphaI; UI)]
 //   face  -reconstruct((1 - lamf) G_f)
 //   gpc   -reconstruct(snGrad(pc) |Sf|)
-//   grav  -reconstruct(gh_f snGrad(Drho) |Sf|)
+//   grav  reconstruct(gravityFc |Sf|) (the selected gravity model; basic: -gh_f snGrad(Drho))
 //   R     ddt + conv + visc + inc + clo - face - gpc - grav
 //
 // and for each atmosphere face above the box: pc_b, Uc_b, phiComp/|Sf|,
@@ -113,7 +113,7 @@
     );
     const volVectorField tGrav
     (
-        -fvc::reconstruct(ghf*fvc::snGrad(Drho)*mesh.magSf())
+        fvc::reconstruct(gravityFc*mesh.magSf())
     );
 
     const volVectorField tR
@@ -133,7 +133,8 @@
             &tDdt, &tConv, &tVisc, &tInc, &tClo, &tFace, &tGpc, &tGrav, &tR
         };
 
-        for (const label c : ucCells)
+        const labelList cellsNow(ucCellLogCo && coMaxCell >= 0 ? labelList(1, coMaxCell) : labelList(ucCells));
+        for (const label c : cellsNow)
         {
             os  << "C " << tNow << ' ' << dtNow << ' ' << c << ' '
                 << mesh.C()[c].x() << ' ' << mesh.C()[c].z() << ' '

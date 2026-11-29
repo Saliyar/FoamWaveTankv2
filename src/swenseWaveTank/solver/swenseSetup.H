@@ -504,6 +504,10 @@ const bool zoneFixedPoint =
     mesh.thisDb().lookupObject<IOdictionary>("waveProperties")
         .lookupOrDefault<Switch>("zoneFixedPoint", false);
 Info<< "SWENSE zoneFixedPoint " << zoneFixedPoint << endl;
+// Courant-limiter log (controlDict ucCellLogCo, default off; serial runs): swenseTimeStep.H logs the cell of the
+// largest Courant number every step (COLOG line) and swenseUcCellLog.H (with ucCellLog on) logs its Uc terms
+const bool ucCellLogCo = runTime.controlDict().lookupOrDefault<bool>("ucCellLogCo", false);
+label coMaxCell = -1;
 
 // Write-time diagnostics of the dropped residual (controlDict zoneFixedPointLog, default off)
 const bool zoneFixedPointLog =
