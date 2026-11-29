@@ -121,7 +121,14 @@
         tDdt + tConv + tVisc + tInc + tClo - tFace - tGpc - tGrav
     );
 
-    if (Pstream::master())
+    // ucCellLogStart (controlDict, default 0): no output before this time. Extra columns at the end of each C line:
+    // convD = div(rhoPhi UI) - div(rhoPhiI UI) (x z), UI (x z)
+    const volVectorField tConvD(fvc::div(rhoPhi, UIc, convC) - fvc::div(rhoPhiI, UIc, convC));
+    if
+    (
+        Pstream::master()
+     && runTime.value() >= runTime.controlDict().lookupOrDefault<scalar>("ucCellLogStart", 0)
+    )
     {
         OFstream& os = ucOs();
         os.precision(7);
@@ -147,7 +154,8 @@
             {
                 os << ' ' << (*T)[c].x() << ' ' << (*T)[c].z();
             }
-            os << nl;
+            os  << ' ' << tConvD[c].x() << ' ' << tConvD[c].z()
+                << ' ' << UIc[c].x() << ' ' << UIc[c].z() << nl;
         }
 
         if (ucPatch >= 0)

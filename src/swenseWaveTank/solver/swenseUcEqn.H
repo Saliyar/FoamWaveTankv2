@@ -130,6 +130,10 @@
             {
                 // (a): lam = min(1, rho/rhoI); 1 wherever rho = rhoI
                 lam[c] = min(scalar(1), rA/rB);
+                if (zfpLamOld)
+                {
+                    lam[c] = min(lam[c], rho.oldTime()[c]/rhoI.oldTime()[c]);
+                }
 
                 if (lam[c] < 0.5)
                 {

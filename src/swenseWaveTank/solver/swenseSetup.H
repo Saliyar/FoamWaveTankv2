@@ -504,6 +504,15 @@ const bool zoneFixedPoint =
     mesh.thisDb().lookupObject<IOdictionary>("waveProperties")
         .lookupOrDefault<Switch>("zoneFixedPoint", false);
 Info<< "SWENSE zoneFixedPoint " << zoneFixedPoint << endl;
+// zoneFixedPointLamOld (waveProperties, default off): lam = min(1, rho/rhoI, rho0/rhoI0) with the old-time densities.
+// The time part of the UI inertia terms is (rho0 - lam rhoI0)(UI - UI0)/dt (Euler, after incidentNoResetSource), so the
+// kept incident mass is the OLD one. When the incident water leaves a cell of real air in one step (alphaI 0.05 -> 0,
+// rhoI0 = 53, rho = rho0 = 1) lam = rho/rhoI jumps from 0.02 to 1 and the term is -52 dUI/dt on 1 kg/m3 of air:
+// 2930 m/s2 logged on the L2 moored box (predicted 2929.7), Uc -8 m/s in one step, dt 3.7 -> 0.5 ms. With the old
+// ratio in the min the kept part is bounded at both time levels. At rho = rhoI (both levels) lam = 1: fixed point unchanged.
+const bool zfpLamOld =
+    mesh.thisDb().lookupObject<IOdictionary>("waveProperties").lookupOrDefault<Switch>("zoneFixedPointLamOld", false);
+Info<< "SWENSE zoneFixedPointLamOld " << zfpLamOld << endl;
 // Courant-limiter log (controlDict ucCellLogCo, default off; serial runs): swenseTimeStep.H logs the cell of the
 // largest Courant number every step (COLOG line) and swenseUcCellLog.H (with ucCellLog on) logs its Uc terms
 // incidentNoResetSource (waveProperties, default off): the inertia terms of UI in the Uc equation,
