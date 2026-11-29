@@ -201,10 +201,10 @@ Foam::swenseIncident::swenseIncident
         << dzInterface << " m, guard d_g = " << guard_ << " m" << endl;
 
     // Air velocity mode of the blend (airFill); layer limits in metres
-    if (airFill_ != "air2air" && airFill_ != "water" && airFill_ != "layer")
+    if (airFill_ != "air2air" && airFill_ != "water" && airFill_ != "layer" && airFill_ != "zero")
     {
         FatalIOErrorInFunction(wp)
-            << "airFill must be air2air, water or layer, not " << airFill_
+            << "airFill must be air2air, water, layer or zero, not " << airFill_
             << exit(FatalIOError);
     }
 
@@ -637,6 +637,13 @@ Foam::vector Foam::swenseIncident::airVelocity
     if (airFill_ == "water")
     {
         return waterUAt(ip, t);
+    }
+
+    // zero (diagnostic, zone_allin): no incident air stream; the blend takes the water velocity below the incident
+    // surface down to zero above it, so the air near a body is driven only by the body and the water surface
+    if (airFill_ == "zero")
+    {
+        return vector::zero;
     }
 
     // layer: smoothstep s(t) between the water velocity below matchStart
