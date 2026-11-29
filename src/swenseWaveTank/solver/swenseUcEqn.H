@@ -126,7 +126,17 @@
             const scalar rA = rho[c];
             const scalar rB = rhoI[c];
 
-            if (limitedClosureContinuous)
+            if (zoneFixedPoint)
+            {
+                // (a): lam = min(1, rho/rhoI); 1 wherever rho = rhoI
+                lam[c] = min(scalar(1), rA/rB);
+
+                if (lam[c] < 0.5)
+                {
+                    ++nZero;
+                }
+            }
+            else if (limitedClosureContinuous)
             {
                 // Continuous closure, linear in the mismatched mass:
                 // 1 - lam = |rho - rhoI|/(rho1 - rho2) = |alpha1 - alphaI|.
@@ -155,7 +165,7 @@
 
         // Plain closure in the body zone (plainBodyZone): lam = 0 in every
         // zone cell; lam_f = 0 follows from the min below
-        if (plainBodyZoneID >= 0)
+        if (plainBodyZoneID >= 0 && !zoneFixedPoint)
         {
             for (const label c : mesh.cellZones()[plainBodyZoneID])
             {
@@ -196,7 +206,8 @@
             // plainBodyZoneEdge max keeps lam_f = max there
             if
             (
-                plainBodyZoneEdge == "max"
+                !zoneFixedPoint
+             && plainBodyZoneEdge == "max"
              && (zoneLayer[o] == 0) != (zoneLayer[n] == 0)
             )
             {
@@ -357,6 +368,41 @@
     }
 
     const surfaceScalarField faceLim((1.0 - lamf)*faceG);
+
+    // zoneFixedPointLog (default off): at write times, the dropped incident residual
+    // split as written in diag/zone_fixedpoint.md. Copies only; nothing here is read by a solve.
+    if (zoneFixedPointLog && runTime.writeTime() && pimple.finalIter())
+    {
+        volScalarField pH("fpPHydA", pHydA);
+        volScalarField pD("fpPDyn", pDynD);
+        incident.sidePressure(pH, pD);
+        const surfaceScalarField Gdyn(fvc::snGrad(pD)*mesh.magSf());
+        const surfaceScalarField Gblend(fvc::snGrad(pIncUse - pH - pD)*mesh.magSf());
+        const surfaceScalarField Ghyd(faceG - Gdyn - Gblend);
+        auto wr = [&](const word& n, const surfaceScalarField& sf)
+        {
+            volVectorField v
+            (
+                IOobject(n, runTime.timeName(), mesh, IOobject::NO_READ, IOobject::NO_WRITE),
+                fvc::reconstruct((1.0 - lamf)*sf)
+            );
+            v.write();
+        };
+        wr("fpFaceLim", faceG);
+        wr("fpGhyd", Ghyd);
+        wr("fpGblend", Gblend);
+        wr("fpGdyn", Gdyn);
+        volVectorField fpClos
+        (
+            IOobject("fpClos", runTime.timeName(), mesh, IOobject::NO_READ, IOobject::NO_WRITE),
+            (1.0 - lam)*(fvc::ddt(rhoI, UI) + fvc::div(rhoPhiI, UI, convScheme) - viscUI(muOf(alphaI)()))
+        );
+        fpClos.write();
+        volScalarField fpLam("fpLam", lam);
+        fpLam.write();
+        volScalarField fpRAU("fpRAU", 1.0/UcEqn.A());
+        fpRAU.write();
+    }
 
     // Log of the still-water gate (incidentHydrostatic discrete): largest
     // |G_f| (N/m3) over all internal faces and with the zone weight, the

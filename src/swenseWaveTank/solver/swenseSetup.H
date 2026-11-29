@@ -489,6 +489,26 @@ const scalar limitedClosureRatio =
     mesh.thisDb().lookupObject<IOdictionary>("waveProperties")
         .lookupOrDefault<scalar>("limitedClosureRatio", 2.0);
 
+// Zone fixed point (waveProperties zoneFixedPoint, default off; diag/zone_fixedpoint.md).
+// With lam < 1 the Uc equation drops the incident discrete residual
+//   r_I = [ddt(rhoI UI) + div(rhoPhiI,UI) - V(muI;UI)] + R[G_f]
+// (swenseUcEqn.H incTerm closure and faceLim). A pure incident state (alpha1 = alphaI,
+// Uc = 0) stays a discrete fixed point only where nothing is dropped, i.e. lam = 1
+// wherever rho = rhoI. On:
+//  (a) lam = min(1, rho/rhoI) in every cell (zone membership and the binary ratio rule
+//      are not used): lam = 1 at rho = rhoI, continuous in the state, and the dropped
+//      part of r_I per unit mass is bounded by the incident's own (lam r_I/rho <= r_I/rhoI);
+//  (b) with alphaIExactReset, the reset also acts in plainBodyZone cells (one incident
+//      field on both sides of the zone boundary), alpha1 taking the same increment.
+const bool zoneFixedPoint =
+    mesh.thisDb().lookupObject<IOdictionary>("waveProperties")
+        .lookupOrDefault<Switch>("zoneFixedPoint", false);
+Info<< "SWENSE zoneFixedPoint " << zoneFixedPoint << endl;
+
+// Write-time diagnostics of the dropped residual (controlDict zoneFixedPointLog, default off)
+const bool zoneFixedPointLog =
+    runTime.controlDict().lookupOrDefault<bool>("zoneFixedPointLog", false);
+
 // Continuous limited closure (waveProperties limitedClosureContinuous,
 // default off): lam = 1 - |alpha1 - alphaI| instead of the 0/1 cut, i.e.
 // the share of the incident residual kept is the mismatched mass
@@ -825,7 +845,7 @@ if (alphaIExactReset && levelCorrection)
 
 // Cells left unchanged by the reset (plainBodyZone) and running totals
 boolList exactResetSkip(alphaIExactReset ? mesh.nCells() : 0, false);
-if (alphaIExactReset && plainBodyZoneID >= 0)
+if (alphaIExactReset && plainBodyZoneID >= 0 && !zoneFixedPoint)
 {
     for (const label c : mesh.cellZones()[plainBodyZoneID])
     {
