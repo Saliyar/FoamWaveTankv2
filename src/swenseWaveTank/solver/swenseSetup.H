@@ -506,6 +506,18 @@ const bool zoneFixedPoint =
 Info<< "SWENSE zoneFixedPoint " << zoneFixedPoint << endl;
 // Courant-limiter log (controlDict ucCellLogCo, default off; serial runs): swenseTimeStep.H logs the cell of the
 // largest Courant number every step (COLOG line) and swenseUcCellLog.H (with ucCellLog on) logs its Uc terms
+// incidentNoResetSource (waveProperties, default off): the inertia terms of UI in the Uc equation,
+//   ddt(rho UI) + div(rhoPhi UI) - lam [ddt(rhoI UI) + div(rhoPhiI UI)],
+// are in conservative form and so contain UI S1 - lam UI SI with the mass imbalances
+//   S1 = ddt(rho) + div(rhoPhi),  SI = ddt(rhoI) + div(rhoPhiI).
+// The transports give S = 0; the exact reset (alphaIExactReset, with zoneFixedPoint also in the zone) changes alphaI and
+// alpha1 after the transport, so S = (reset increment)(rho1 - rho2)/dt. In a cell with a trace of incident water
+// (rhoI ~ 5-30 kg/m3) a reset of 1e-3 is a mass change of 3-20 % per step, and lam UI SI/rho = UI SI/rhoI is tens of
+// m/s2 on real air. On: both sources are removed, incTerm += (lam SI - S1) UI (advective form of both inertia terms).
+// With alpha1 = alphaI bit for bit S1 = SI and lam = 1, so the added term is exactly zero.
+const bool incidentNoResetSource =
+    mesh.thisDb().lookupObject<IOdictionary>("waveProperties").lookupOrDefault<Switch>("incidentNoResetSource", false);
+Info<< "SWENSE incidentNoResetSource " << incidentNoResetSource << endl;
 const bool ucCellLogCo = runTime.controlDict().lookupOrDefault<bool>("ucCellLogCo", false);
 label coMaxCell = -1;
 

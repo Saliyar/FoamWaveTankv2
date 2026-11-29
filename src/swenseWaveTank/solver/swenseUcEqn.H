@@ -239,6 +239,32 @@
         }
     }
 
+    // incidentNoResetSource: remove the reset mass sources from the inertia terms of UI (swenseSetup.H)
+    if (incidentNoResetSource)
+    {
+        const volScalarField S1(fvc::ddt(rho) + fvc::div(rhoPhi));
+        const volScalarField SI(fvc::ddt(rhoI) + fvc::div(rhoPhiI));
+
+        if (pimple.finalIter() && runTime.timeIndex() % 200 == 0)
+        {
+            scalar aMax = 0, aSum = 0; label n = 0;
+            forAll(lam, c)
+            {
+                if (alpha1[c] < 0.01 && lam[c] < 1)
+                {
+                    const scalar a = mag(UI[c])*mag(SI[c])/rhoI[c];
+                    aMax = max(aMax, a); aSum += a; ++n;
+                }
+            }
+            reduce(aMax, maxOp<scalar>()); reduce(aSum, sumOp<scalar>()); reduce(n, sumOp<label>());
+            Info<< "SWENSE incidentNoResetSource: air cells with lam < 1: " << n
+                << "  |UI SI|/rhoI max " << aMax << " mean " << (n ? aSum/n : 0) << " m/s2"
+                << "  max|S1 - SI| " << gMax(mag(S1.primitiveField() - SI.primitiveField())) << endl;
+        }
+
+        incTerm += (lam*SI - S1)*UI;
+    }
+
     // Discrete incident hydrostatics (incidentHydrostatic discrete): pIncD
     if (hydroDiscrete)
     {
