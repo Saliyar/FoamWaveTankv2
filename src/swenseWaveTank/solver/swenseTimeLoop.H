@@ -144,6 +144,10 @@ while (runTime.run())
         {
             #include "swenseUcCellLog.H"
         }
+        if (pimple.finalIter())
+        {
+            #include "swensePgLog.H"
+        }
     }
 
     // Logging only: theorem residuals (switch theoremLog)

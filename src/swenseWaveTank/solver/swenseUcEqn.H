@@ -308,11 +308,29 @@
         rI.write();
     }
 
+    // ucAirDampTau (waveProperties, default 0 = off): implicit drag -rho wAir Uc/tau on Uc in air cells,
+    // wAir = 1 - min(1, max(alpha1, alphaI)/ucAirDampAlpha). Zero where Uc = 0, so the pure-wave fixed point is unchanged.
+    volScalarField ucAirDrag
+    (
+        IOobject("ucAirDrag", runTime.timeName(), mesh),
+        mesh,
+        dimensionedScalar(dimDensity/dimTime, Zero)
+    );
+    if (ucAirDampTau > 0)
+    {
+        forAll(ucAirDrag, c)
+        {
+            ucAirDrag[c] =
+                rho[c]*(1 - min(scalar(1), max(alpha1[c], alphaI[c])/ucAirDampAlpha))/ucAirDampTau;
+        }
+    }
+
     fvVectorMatrix UcEqn
     (
         fvm::ddt(rho, Uc)
       + fvm::div(rhoPhi, Uc)
       + turbulence->divDevRhoReff(rho, Uc)
+      + fvm::Sp(ucAirDrag, Uc)
      ==
       - incTerm
     );

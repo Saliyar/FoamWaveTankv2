@@ -527,6 +527,12 @@ Info<< "SWENSE zoneFixedPointLamOld " << zfpLamOld << endl;
 const bool incidentNoResetSource =
     mesh.thisDb().lookupObject<IOdictionary>("waveProperties").lookupOrDefault<Switch>("incidentNoResetSource", false);
 Info<< "SWENSE incidentNoResetSource " << incidentNoResetSource << endl;
+// ucAirDampTau, ucAirDampAlpha (waveProperties, defaults 0 = off and 0.01): drag on Uc in air cells (swenseUcEqn.H)
+const scalar ucAirDampTau =
+    mesh.thisDb().lookupObject<IOdictionary>("waveProperties").lookupOrDefault<scalar>("ucAirDampTau", 0);
+const scalar ucAirDampAlpha =
+    mesh.thisDb().lookupObject<IOdictionary>("waveProperties").lookupOrDefault<scalar>("ucAirDampAlpha", 0.01);
+Info<< "SWENSE ucAirDampTau " << ucAirDampTau << " ucAirDampAlpha " << ucAirDampAlpha << endl;
 const bool ucCellLogCo = runTime.controlDict().lookupOrDefault<bool>("ucCellLogCo", false);
 label coMaxCell = -1;
 
