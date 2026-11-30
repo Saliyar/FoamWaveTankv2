@@ -80,6 +80,21 @@
           - viscUI(muOf(alphaI)());
     }
 
+    // convTotalLimiter (waveProperties, default off): the convection scheme of Uc is a limited one, and a limiter is not
+    // additive: limited(Uc) + limited(UI) is not limited(Uc + UI) where real fluid crosses the incident surface, UI
+    // jumping by uW - uA across one cell and Uc by the opposite (momentum_swense_Rev1 p. 18, "not analysed";
+    // diag/swense_map.md D5). On: the convection of UI by the total mass flux is taken as
+    //   C[F; Uc + UI] - C[F; Uc]   (both explicit, scheme of Uc),
+    // so that with the implicit C[F; Uc] of the matrix the total is the limited scheme applied once to U = Uc + UI.
+    // With Uc = 0 the first term is C[F; UI] bit for bit and the second is zero: the fixed point is unchanged.
+    const bool convTotalLimiter =
+        mesh.thisDb().lookupObject<IOdictionary>("waveProperties").lookupOrDefault<Switch>("convTotalLimiter", false);
+    tmp<volVectorField> UcPlusUI;
+    if (convTotalLimiter)
+    {
+        UcPlusUI = tmp<volVectorField>(new volVectorField("UcPlusUI", Uc + UI));
+    }
+
     volVectorField incTerm
     (
         "incTerm",
@@ -90,7 +105,14 @@
         )
       : (
             ddtTerm()
-          + (fvc::div(rhoPhi, UI, convScheme) - fvc::div(rhoPhiI, UI, convScheme))
+          + (
+                (
+                    convTotalLimiter
+                  ? (fvc::div(rhoPhi, UcPlusUI(), convScheme) - fvc::div(rhoPhi, Uc, convScheme))
+                  : fvc::div(rhoPhi, UI, convScheme)
+                )
+              - fvc::div(rhoPhiI, UI, convScheme)
+            )
           - (viscUI(muOf(alpha1)()) - viscUI(muOf(alphaI)()))
         )
     );

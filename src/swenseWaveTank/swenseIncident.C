@@ -145,6 +145,25 @@ Foam::swenseIncident::swenseIncident
         mesh.thisDb().lookupObject<IOdictionary>("waveProperties")
             .lookupOrDefault<word>("airFill", word("air2air"))
     ),
+    pContinuous_
+    (
+        [&]() -> word
+        {
+            const word v
+            (
+                mesh.thisDb().lookupObject<IOdictionary>("waveProperties")
+                    .lookupOrDefault<word>("incidentPressureContinuous", word("off"))
+            );
+            if (v == "true" || v == "yes" || v == "on") { return word("air"); }
+            if (v == "false" || v == "no") { return word("off"); }
+            if (v != "off" && v != "air" && v != "water")
+            {
+                FatalErrorInFunction
+                    << "incidentPressureContinuous must be off, air or water, not " << v << exit(FatalError);
+            }
+            return v;
+        }()
+    ),
     matchStart_
     (
         mesh.thisDb().lookupObject<IOdictionary>("waveProperties")
@@ -216,6 +235,7 @@ Foam::swenseIncident::swenseIncident
             << exit(FatalIOError);
     }
 
+    Info<< "SWENSE incidentPressureContinuous " << pContinuous_ << endl;
     Info<< "SWENSE airFill: " << airFill_ << ", matchStart = " << matchStart_
         << " m, matchEnd = " << matchEnd_ << " m" << endl;
 
@@ -557,6 +577,48 @@ Foam::scalar Foam::swenseIncident::waterP
 }
 
 
+Foam::scalar Foam::swenseIncident::airPContinuous
+(
+    const label ip,
+    const scalar pRaw
+) const
+{
+    if (pContinuous_ != "air")
+    {
+        return pRaw;
+    }
+
+    // Surface point above or below the point (wave-frame height eta, as in sidePressure)
+    const scalar eta = etaAt(ip, tNow_);
+    point xs(pts_[ip]);
+    xs.z() = refPos_.z() + eta;
+
+    return waterP(xs, tNow_) - rhoAir_*magG_*((pts_[ip] - refPos_).z() - eta);
+}
+
+
+Foam::scalar Foam::swenseIncident::waterPContinuous
+(
+    const label ip,
+    const scalar t
+) const
+{
+    const scalar pw = waterPAt(ip, t);
+
+    if (pContinuous_ != "water")
+    {
+        return pw;
+    }
+
+    const scalar eta = etaAt(ip, t);
+    point xs(pts_[ip]);
+    xs.z() = refPos_.z() + eta;
+
+    // jump on the surface: water-side value minus the air hydrostatic value -rho_a g eta
+    return pw - (waterP(xs, t) + rhoAir_*magG_*eta);
+}
+
+
 Foam::vector Foam::swenseIncident::airUP
 (
     const label ip,
@@ -593,14 +655,14 @@ Foam::vector Foam::swenseIncident::airUP
             }
         }
 
-        p = Pd - rhoAir_*magG_*zw;
+        p = airPContinuous(ip, Pd - rhoAir_*magG_*zw);
 
         return toMesh(Uw);
     }
 
     if (!air_.valid())
     {
-        p = -rhoAir_*magG_*zw;
+        p = airPContinuous(ip, -rhoAir_*magG_*zw);
         return vector::zero;
     }
 
@@ -616,7 +678,7 @@ Foam::vector Foam::swenseIncident::airUP
         Uw *= f;
     }
 
-    p = Pd - rhoAir_*magG_*zw;
+    p = airPContinuous(ip, Pd - rhoAir_*magG_*zw);
 
     return toMesh(Uw);
 }
@@ -761,7 +823,7 @@ void Foam::swenseIncident::blendCell
     if (useWater)
     {
         mI += gamma*rhoWater_*waterUAt(ip, t);
-        p += gamma*waterPAt(ip, t);
+        p += gamma*waterPContinuous(ip, t);
     }
 
     if (useAir)
@@ -832,7 +894,7 @@ void Foam::swenseIncident::sidePressure
 
         if (zw < eta)
         {
-            ps = waterPAt(ip, t);
+            ps = waterPContinuous(ip, t);
             rs = rhoWater_;
         }
         else

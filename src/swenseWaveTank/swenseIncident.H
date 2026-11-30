@@ -114,6 +114,21 @@ class swenseIncident
         //  the water and Air2Air velocity over zeta = z - eta in
         //  [matchStart, matchEnd] m)
         const word airFill_;
+
+        //- incidentPressureContinuous (waveProperties: off (default), air, water; true = air). air: the air-side
+        //  incident pressure starts from the water-side pressure at the incident surface,
+        //  p_A = p_W(x, eta) - rho_a g (z - eta). water: see waterPContinuous. Either way pInc has no
+        //  jump [p] = p_W - p_A on the surface (momentum_swense_Rev1 Section 8: the pressure residual of the blend
+        //  is the pressure jump of the wave model). pInc enters the solve only where lam_f < 1 and the output p.
+        const word pContinuous_;
+
+        //- Air-side pressure of the switch above at point ip (raw value returned when the switch is off)
+        scalar airPContinuous(const label ip, const scalar pRaw) const;
+
+        //- Water-side pressure at point ip. incidentPressureContinuous water: the water-side pressure is shifted in
+        //  each column by the jump at the surface, p_W - [p_W(x, eta) + rho_a g eta], so that it meets the air
+        //  hydrostatic pressure on the surface; the air side is unchanged.
+        scalar waterPContinuous(const label ip, const scalar t) const;
         const scalar matchStart_;
         const scalar matchEnd_;
 
