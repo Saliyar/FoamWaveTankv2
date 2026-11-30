@@ -1,0 +1,383 @@
+# All-in SWENSE fixes: exactness, air velocity, cost (branch allin-quick)
+
+Status: **F1 and F4 met. F2 and F3 not met after 7 of 10 runs.** I stopped with 3 runs left: no remaining candidate for F3 passed a size check without changing pitch.
+
+| Commit | Content |
+|---|---|
+| fc9b689 | bug 1 fix, key `geoReconSync` |
+| 81e3e3f | Courant-limiter log (logging only) |
+| f273ef1 | `airFill zero` (partial F2 gain; default unchanged) |
+
+Not pushed. Plain waveIsoFoam is untouched (no plain file changed; the plain binary `g1` is the same).
+
+## Finish line
+
+- F1 exact (pure wave, zone active, and tutorial; 2000 steps)
+- F2 L2 max air \|U\| ≤ 1.2 × 1.70 = 2.04 m/s
+- F3 L2 core-hours ≤ 1.3 × 0.163 = 0.21
+- F4 wave at box within 1 % of Stokes II, trough within 3 mm, pitch within 5 % of 3.17° (3.01-3.33)
+
+## Bug 1 (F1): the two interface reconstructions traced back with different velocities
+
+**Mechanism.** With geometric gravity, alpha1 and alphaI are re-reconstructed after the incident step (`swenseGravityForce.H`, the forced `reconstruct(true)` of both advectors).
+- plicRDF with `interpolateNormal` (fluxinator `plicRDF.C`, `interpolateNormal()`: `p = C − U_·dt`) starts its normal iteration from the previous normals traced back with the velocity the reconstruction was built on.
+- The alphaI reconstruction is built on `incident.UInc()`, which swenseIncidentStep.H has already moved to the new level.
+- The alpha1 reconstruction is built on `U`, which still holds `UInc(level n) + Uc` from alphaStep.H.
+- So with alpha1 = alphaI bit for bit the two start points differ. Measured at the forced reconstruct: max\|U − (Uc + UInc)\| = 1.7-3.0e-4 m/s. Normals identical before; 5.5e-14 apart after.
+- That gives ghfA ≠ ghfI (3.3e-15 at step 2), so the gravity force is non-zero. zoneFixedPoint's lam = min(1, ρ/ρI) amplifies it: Uc grows from 5e-16 to 9e-4 m/s in 80 steps on Day 4 wave-only.
+- The tutorial was exact because it uses `isoAlpha`, which keeps no state and uses no velocity.
+
+**Fix (fc9b689, `geoReconSync`, controlDict, default off).** `U = Uc + UInc` (current level) for the two forced reconstructions only; U is restored afterwards. File: `applications/solvers/waveIsoFoamSWENSE/swenseGravityForce.H` (the forced-reconstruct block). `geoExactLog` logs the differences.
+
+**Proof.**
+
+| gate | steps | max\|Uc\| | max\|pc\| | max\|alpha1 − alphaI\| |
+|---|---|---|---|---|
+| Day 4 wave-only (zone active), before | 80 | 8.8e-4 | 8.9e-3 | 1.4e-5 |
+| Day 4 wave-only, `geoReconSync` | 2101 | 0 | 0 | 0 |
+| tutorial, `geoReconSync` | 2000 | 0 | 0 | 0 |
+| Day 4 wave-only, `geoReconSync` + `airFill zero` | 2059 | 0 | 0 | 0 |
+| tutorial, `geoReconSync` + `airFill zero` | 2000 | 0 | 0 | 0 |
+
+## F2 / F3: where the extra steps and the fast air come from (measured, not fixed)
+
+- **What sets the step.** The time step is set by the bulk Courant number in every step, for both codes (13-23 s). Median dt: SWENSE 2.24 ms against plain 4.68 ms, so SWENSE takes 2.1× the steps at the same maxCo 0.5.
+- **Flux Courant rate at the written times.** SWENSE 198-270 1/s against plain 82-92 1/s.
+- **Per-step limiter log (run 5, all 3353 steps 13-21 s).** The limiter is always an air cell (99 %) within 0.3 m of the box, about 0.07 m above still water. Two regimes:
+
+| regime | share of steps | terms at the limiting cell (N/m³) | what it is |
+|---|---|---|---|
+| smooth air flow around the box roof and corners | 73 % | convection 50, pc gradient 85, residual 0.7; lam = 1, closure 0 | air at ~1 m/s, almost all Uc. Consistent with the imposed incident air stream (`airFill air2air`, \|UInc\| 0.16-0.50 m/s) relative to the moving box (up to 0.38 m/s). Plain has no imposed air stream. |
+| interface spike | 27 % | gravity and pc gradient each ~8000, more than 10× convection | the first air cell (alpha1 ≈ 0) above an interface cell with an alpha1/alphaI mismatch. The same cells hold the max air \|U\| (F2). |
+
+- **Spike mechanism (candidate, size-checked).**
+  - The Stokes II incident is not discretely balanced. The incident face residual G_f = snGrad(pInc − ρI gh) + ghI_f snGrad(ρI) is 250-320 N/m³ (median), up to 1540 N/m³, at incident-interface faces (about 3 % of ρw g). This estimate approximates ghI from the alphaI column.
+  - In a pure wave it is dropped identically.
+  - Next to the box, 65 of 84 such faces carry a mismatch. zoneFixedPoint keeps lam_f ≈ 0.5-0.7 of G_f there. When such a face borders a pure-air cell (ρ ≈ 1.4 kg/m³), the air cell receives about 200-900 N/m³, the ~800 N/m³ gravity/pc imbalance logged in the spike cells (run 2).
+  - zoneFixedPoint's per-unit-mass bound holds per cell but not for the lighter neighbour across a face.
+  - Exactness needs lam_f = 1 on matched interface faces, so the clean cure is G_f ≈ 0: a discretely balanced incident pressure with the geometric gh.
+  - `incidentHydrostatic discrete` (`swenseHydroDiscrete.H`) builds that, but refuses the refineMesh L2 mesh ("cell has two cells above") and changed the body loading on Day 4 (diag/trough_zoneG.md E4).
+
+## Runs (batch, L2 moored 0-23 s, 2 cores unless stated)
+
+| run | job | change (on top of all-in 9656ea8) | F1 | F2 air \|U\| max (m/s) | F3 core-h (steps) | F4 wave at box / trough err / pitch | verdict |
+|---|---|---|---|---|---|---|---|
+| A1 (before) | 115066 | – | ✗ (9e-4 in 80 steps) | 3.33 ✗ | 0.323 (8580) ✗ | −0.8 % / −2.7 / 3.27° ✓ | baseline |
+| 1 | 115140 | `geoReconSync` | ✓ | 4.40 ✗ | 0.329 (8584) ✗ | −0.8 % / −2.7 / 3.24° ✓ | **bug 1 fixed** (fc9b689) |
+| 2 | 115144 | run 1 + per-cell term log, lee side | (as 1) | (diagnostic) | 0.334 | – | spike = gravity/pc imbalance, closure face term small |
+| 3 | 115150 | + `geoGravDrho` (−ghA snGrad(Drho), ghA in faceG) | ✓ (by construction) | 2.93 ✗ | 0.483 (12866) ✗ | −6.2 % ✗ / −0.0 (spread 19.6) / 3.57° ✗ | rejected, code removed |
+| 4 | 115188 | + lam = 1 − \|Δα\|/0.01 | ✓ (gate) | 3.59 ✗ | 0.420 (11355) ✗ | −2.6 % ✗ / −0.5 / 3.66° ✗ | rejected, code removed |
+| 5 | 115219 | run 1 + Courant-limiter log, serial | (as 1) | (diagnostic) | 0.266 (1 core) | – | limiter regimes above (81e3e3f) |
+| 6 | 115233 | run 1 + `airFill zero` | ✓ | **2.26** ✗ (−49 %) | 0.312 (8119) ✗ | −0.9 % / −2.7 / 3.25° ✓ | partial gain (f273ef1) |
+| 7 | 115240 | run 6 + lam_f = 0 on mismatched faces touching air | ✓ (gate) | 2.05 ✗ | 0.407 (11029) ✗ | −0.8 % / −0.9 / 3.61° ✗ | rejected, code removed |
+
+Plain geometric reference (dd49517): air 1.70, 0.163 core-h (4586 steps), wave −4.1 %, trough −28.7 mm, pitch 2.91°.
+
+**Pattern.** Every change that puts the plain total equation on faces next to the box (runs 4 and 7) raises pitch by 13-15 % and adds steps, because the limiter moves to the air at the roof edge. Removing the imposed incident air (run 6) halves the air peak and leaves F4 unchanged, but cuts steps by only 5 %: the interface spikes then set the step.
+
+## Best configuration now
+
+all-in + `geoReconSync` + `airFill zero`:
+
+| F1 | F2 | F3 | F4 |
+|---|---|---|---|
+| exact | 2.26 m/s (target 2.04, misses by 11 %) | 0.31 core-h (target 0.21, 1.9× plain) | met (−0.9 %, −2.7 mm, 3.25° = +2.5 %) |
+
+It is closer to the experiment than plain geometric in wave (−0.9 % vs −4.1 %), trough (−2.7 vs −28.7 mm) and pitch (+2.5 % vs −8 %), at 1.9× the cost.
+
+## Next (not done)
+
+F3 needs the interface spikes gone without touching lam_f at matched faces. That means a discretely balanced incident pressure (G_f ≈ 0 with ghI_f): the column march of `swenseHydroDiscrete.H` extended to 2:1 refined faces, or an incident pressure built from the same geometric gh. That is a formulation change with its own exactness and loading gates, so I did not attempt it in the remaining 3 runs.
+
+
+---
+
+# Round 2: why 1.9× the steps, and the fix (29 Nov 2026)
+
+Status: **F1 held, F2 met (1.98 m/s), F4 held except the wave at the box (−1.5 % against 1 %), F3 not met (0.24-0.25 core-h against 0.21).** 6 of 6 runs used.
+
+Steps on L2: 8119 → 5883 (plain 4586). In steady state SWENSE now takes 1.21× plain's steps. Half of the remaining total excess is start-up.
+
+New commit: 69a67c0, `incidentNoResetSource` (default off). `incidentPressureBalance` is an existing key.
+
+## Step 1: same-instant comparison (S1_plain job 115368, S1_sw job 115369; serial, fields every 0.25 s)
+
+SWENSE here is all-in + `geoReconSync` + `airFill zero` (f273ef1). Courant rate = 0.5 Σ|φ_rel|/V per cell. Region is relative to the box centre.
+
+| t (s) | code | limiter: rate 1/s | region | x−x_b, z−z_b (m) | d_box (m) | h (mm) | α1 | \|U\| | \|UI\| / \|Uc\| / αI | top 20: median rate / \|U\| / h (mm) | top 20 regions |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| 21 | plain | 175 | front | -0.276, +0.069 | 0.179 | 8.5 | 0.0000 | 1.56 | – | 64 / 0.45 / 8.2 | roof 1, front 8, lee 2, other 9 |
+| 21 | SWENSE | 250 | front | -0.226, +0.053 | 0.128 | 5.9 | 0.0000 | 1.35 | 0.19 / 1.23 / 0.000 | 96 / 0.49 / 6.2 | roof 8, front 12 |
+| 21.25 | plain | 106 | front | -0.122, +0.055 | 0.029 | 8.1 | 0.0233 | 0.68 | – | 90 / 0.15 / 6.2 | roof 3, front 9, other 8 |
+| 21.25 | SWENSE | 281 | front | -0.158, +0.043 | 0.063 | 8.1 | 0.0003 | 2.61 | 0.16 / 2.77 / 0.000 | 262 / 2.15 / 8.1 | roof 5, front 15 |
+| 21.5 | plain | 93 | lee | +0.205, +0.043 | 0.103 | 7.5 | 0.0012 | 0.23 | – | 83 / 0.27 / 7.1 | lee 20 |
+| 21.5 | SWENSE | 162 | front | -0.169, +0.035 | 0.071 | 8.2 | 0.0004 | 1.39 | 0.20 / 1.54 / 0.000 | 145 / 1.06 / 8.2 | front 20 |
+| 21.75 | plain | 76 | lee | +0.102, -0.063 | 0.004 | 6.2 | 0.9992 | 0.53 | – | 74 / 0.53 / 6.1 | lee 20 |
+| 21.75 | SWENSE | 190 | lee | +0.229, +0.054 | 0.132 | 5.3 | 0.0003 | 0.75 | 0.28 / 0.85 / 0.000 | 143 / 0.81 / 6.8 | front 3, lee 17 |
+| 22 | plain | 79 | lee | +0.227, +0.078 | 0.129 | 5.9 | 0.0006 | 0.48 | – | 69 / 0.33 / 5.9 | front 7, lee 13 |
+| 22 | SWENSE | 235 | lee | +0.129, +0.031 | 0.029 | 8.2 | 0.0000 | 2.03 | 0.20 / 2.00 / 0.025 | 128 / 0.58 / 8.2 | front 2, lee 18 |
+| 22.25 | plain | 99 | roof | -0.096, +0.088 | 0.021 | 6.2 | 0.0021 | 0.26 | – | 85 / 0.21 / 6.2 | roof 19, lee 1 |
+| 22.25 | SWENSE | 106 | roof | -0.095, +0.097 | 0.029 | 6.2 | 0.0004 | 0.33 | 0.04 / 0.34 / 0.000 | 96 / 0.37 / 8.2 | roof 10, lee 10 |
+| 22.5 | plain | 95 | front | -0.222, +0.063 | 0.119 | 7.7 | 0.0018 | 0.30 | – | 92 / 0.17 / 6.2 | roof 12, front 8 |
+| 22.5 | SWENSE | 119 | front | -0.188, +0.026 | 0.087 | 8.2 | 0.0004 | 0.59 | 0.06 / 0.54 / 0.000 | 94 / 0.40 / 8.0 | roof 5, front 15 |
+| 22.75 | plain | 107 | front | -0.133, +0.081 | 0.038 | 8.2 | 0.0017 | 0.69 | – | 94 / 0.61 / 8.2 | front 20 |
+| 22.75 | SWENSE | 78 | roof | -0.108, +0.099 | 0.038 | 8.2 | 0.0003 | 0.74 | 0.18 / 0.67 / 0.000 | 66 / 0.55 / 8.2 | roof 11, front 9 |
+
+Means over the 8 phases: limiter rate plain 104 1/s (max 175), SWENSE 178 1/s (max 281). Limiter \|U\| plain 0.59, SWENSE 1.22 m/s. Same cell size (7.3 mm).
+
+Air within 0.3 m of the box (alpha1 < 0.5), all 8 phases, \|U\| by region:
+
+| region | plain: mean / p95 / max (m/s) | SWENSE: mean / p95 / max | SWENSE − plain mean |
+|---|---|---|---|
+| roof (\|x\| < 0.11, above box) | 0.23 / 0.43 / 0.78 | 0.19 / 0.40 / 1.83 | -0.04 |
+| front (x < −0.1) | 0.23 / 0.44 / 1.62 | 0.34 / 0.82 / 2.61 | +0.11 |
+| lee (x > 0.1) | 0.27 / 0.48 / 0.88 | 0.22 / 0.52 / 2.34 | -0.05 |
+| within 0.05 m of the box | 0.27 / 0.50 / 1.01 | 0.27 / 0.59 / 2.34 | -0.00 |
+| all | 0.24 / 0.45 / 1.62 | 0.25 / 0.60 / 2.61 | +0.01 |
+
+Map (mean over the 8 phases, 2 cm bins in box-relative coordinates): `diag/allin_step1_map.png`.
+
+**Answer.** SWENSE's roof air flow is not absent in plain. It is present at the same speed (roof mean 0.23 m/s plain, 0.19 m/s SWENSE; map difference ≈ 0 above the roof). The earlier "imposed air stream at the roof" explanation (round 1) was wrong.
+What SWENSE adds is a tail: patches of fast air low on the front and lee faces, just above the waterline. Maxima are 2.3-2.6 m/s where plain has 0.9-1.6, and up to +0.6 m/s on the 8-phase mean.
+Each patch is a horizontal jet (Uc ≈ ±2 m/s) that starts in the first air cells above the surface where the incident field still holds a trace of water (alpha1 ≈ 0, alphaI 0.003-0.28), and rolls up into a ~5 cm vortex.
+
+## Step 2: term budget (per unit mass, m/s²)
+
+Jet origin cells against pure-air cells (run 2 cell log of round 1, 20 cells 0.02-0.06 m behind the lee face, 13-23 s):
+
+| cells | rows | lam median | closure cell term (inc + clo) | closure face term | pressure + gravity | convection | \|Uc\| median |
+|---|---|---|---|---|---|---|---|
+| origin: air, alphaI > 0.001 | 1903 | 0.04 | 12-23 (by alphaI band) | 13-29 | 29-47 | 44 | 0.7-1.8 |
+| pure air, alphaI = 0 (lam = 1) | 11107 | 1.00 | 0 | 0 | 3 | 2 | 0.33 |
+
+S1_sw limiter cell, 21-23 s (725 steps): air 100 %, alphaI = 0 in 73 %. Median \|a\|: pressure + gravity 74, convection 50, closure face 17.7, closure cell 10.0.
+
+**Term named: the reset (Z2/Z3) inside the incident inertia term** (`swenseUcEqn.H`, the incTerm block: `ddt(rho UI) + div(rhoPhi UI) − lam [ddt(rhoI UI) + div(rhoPhiI UI)]`).
+- These terms are in conservative form, so they contain UI·S with S = ddt(ρ) + div(ρφ).
+- The transport gives S = 0, but the exact reset changes alphaI (and alpha1) after the transport, so S = (reset increment)(ρ1 − ρ2)/dt.
+- zoneFixedPoint bounds lam·r_I/ρ by r_I/ρI, but r_I/ρI itself contains UI·S_I/ρI. In a cell with a trace of incident water (ρI ≈ 5-30 kg/m³) a reset of 1e-3 is a 3-20 % mass change per step.
+- Size check before the run: 0.3 m/s × 450 kg/m³/s / 5 kg/m³ ≈ 27 m/s². Logged in run 3b: mean 26.7 m/s², max 447 m/s², in air cells with lam < 1.
+- It is horizontal where UI is horizontal, which matches the jets.
+
+Candidates not supported:
+- brake/atmosphere inflow: the limiter is never at the atmosphere;
+- zone lam on air faces: the closure face term is of the same size, but it is needed where lam ≈ 0 (plain form), and run 7 of round 1 removed it with no step gain.
+
+## Step 3: one-run tests (L2 moored, 0-23 s, 2 cores)
+
+All on top of all-in + `geoReconSync` + `airFill zero`.
+
+| run | job | change | F1 (2000-step gates: Day 4 wave-only, zone active / tutorial) | F2 air max / mean of maxima (m/s) | F3 steps / core-h | wave at box / trough err (mm) / pitch mean, h1, h2 (°) |
+|---|---|---|---|---|---|---|
+| run 6 (round 1) | 115233 | – | 0 / 0 | 2.26 / 1.72 ✗ | 8119 / 0.312 ✗ | −0.9 % / −2.7 / +1.12, 3.25, 3.56 |
+| 3a | 115370 | `incidentPressureBalance` | 0 / 0 (2059 / 2000 steps) | 4.51 / 1.99 ✗ | 6273 / 0.264 ✗ | −1.6 % ✗ / −1.9 / +1.01, 3.35, 3.52 |
+| 3b | 115371 | `incidentNoResetSource` (69a67c0) | 0 / 0 (2059 / 2000) | 2.23 / 1.17 ✗ (9 % over) | 6098 / 0.241 ✗ | −0.8 % / −2.7 / +1.05, 3.28, 4.01 |
+| 5 | 115437 | 3a + 3b | 0 / 0 (2059 / 2000) | **1.98 / 1.34 ✓** | **5883** / 0.252 ✗ | −1.5 % ✗ / −2.0 / +0.96, 3.21, 3.57 |
+| 6 | 115438 | run 5 config, serial event diagnostic | – | – | (5831, 1 core) | – |
+| plain geometric | – | – | – | 1.70 / 1.00 | 4586 / 0.163 | −4.1 % / −28.7 / +0.59, 2.91, 3.78 |
+| experiment | | | | | | pitch +0.37, 3.17, 1.62 |
+
+Flux Courant rate at 14 / 17 / 20 s (1/s): run 6 163 / 93 / 258; 3b 122 / 81 / 126; run 5 103 / 84 / 99; plain 92 / 82 / 92.
+
+**Pitch by harmonics.** Every code, including plain L4 (+0.83, 2.93, 3.60), has a second harmonic 2.2-2.5× the experiment's, at a different phase. SWENSE's mean is 0.4-0.5° above plain's, and its first harmonic is within 2-6 % of the experiment. No run changes this picture, so F4 pitch is held in the sense that nothing got worse than run 6.
+
+**3a moves the wave at the box** from −0.8 % to −1.5/−1.6 %, outside the 1 % line (trough improves, −2.7 → −2.0 mm). With the balance, p is rebuilt with pIncHeld.
+
+## Why F3 is still not met (run 5: 5883 steps, 1.28× plain; 77 ms per step against plain 64 ms)
+
+Steps by interval (plain / run 5):
+
+| interval | plain | run 5 | ratio |
+|---|---|---|---|
+| 0-3 s | 343 | 679 | ×1.98 |
+| 3-6 s | 584 | 884 | ×1.51 |
+| 6-13 s | 1513 | 1731 | ×1.14 |
+| 13-23 s | 2146 | 2589 | ×1.21 |
+
+1. **Start-up is half of the excess** (+636 of +1297 steps in 0-6 s). SWENSE has the ramped wave at the box from t = 0; plain's tank is calm until the wave arrives from the inlet. This is not a defect.
+2. **In steady state the excess is one event per wave period** (run 6 diagnostic, per-step limiter log, 13-23 s). In the first eighth of the period SWENSE takes 644 steps against plain's 303 (dt median 1.42 ms); in the other seven eighths, 1868 against plain's 1843.
+   - The limiter is then an air cell at the front, x − x_b ≈ −0.21 m, 0.04 m above the CoG, with \|U\| 2.27 m/s (median) and \|Uc\| 2.31.
+   - It has alphaI = 0 and lam = 1 in 98 % of the steps, so the closure is off there.
+   - Budget: convection 62, pressure + gravity 34, closure cell (here the bracket ρ Uc·∇UI) 12.8 m/s².
+3. **Per-step cost:** SWENSE is 1.1-1.2× plain per step (71 ms without the balance, 77 ms with it). At equal steps it would cost about 0.19 core-h.
+
+**Candidate for the event (size-checked, no run left; not proven).** The dropped incident residual in real air next to the incident surface (your candidate "incident terms in real-air cells where alphaI = 0").
+- With lam = 1 the Uc equation assumes the incident field satisfies its own momentum equation.
+- In the air cells just above the incident surface UI is a blend from the water velocity (0.36 m/s) to the air value (0 with `airFill zero`) over one or two cells. When the crest passes, ∂UI/∂t ≈ 0.36 m/s / 0.04 s ≈ 9 m/s², with no incident pressure gradient to match it.
+- 9 m/s² over the 0.25 s of the event gives about 2.3 m/s, the measured jet speed.
+- Test for a next round: lam = 0 (plain total equation) in air cells where UI is blended (alphaI = 0 within the blend thickness of the incident surface), or a blend that keeps UI = 0 in every cell with alphaI = 0. Either must keep the gates exact (at alpha1 = alphaI both sides are identical for any lam).
+
+## Recommended configuration now
+
+- **Leanest with all F4 lines held:** all-in + `geoReconSync` + `airFill zero` + `incidentNoResetSource` (3b). F1 exact, air 2.23 m/s (9 % over F2), 0.24 core-h (1.48× plain), wave −0.8 %, trough −2.7 mm, pitch h1 +4 %.
+- **Adding `incidentPressureBalance` (run 5):** meets F2 (1.98 m/s) and has the fewest steps (5883), but the wave at the box is −1.5 %.
+
+---
+
+# Round 3: the leftover air puff (29 Nov 2026)
+
+Status: **one proven piece found and fixed (commit below); the step count did not fall.** F1 held, F2 now met without the pressure balance (2.00 m/s), F4 held, F3 not met (6261 steps, 1.37× plain).
+
+New commit: f062621, `zoneFixedPointLamOld` (default off) and `ucCellLogStart`.
+
+## Candidates tested
+
+| # | candidate | test | result |
+|---|---|---|---|
+| 1 | dropped incident residual where UI is blended in air (round 2 proposal) | size check redone | rejected: the ~9 m/s² lasts 0.04 s per cell, giving 0.36 m/s, not 2.3 m/s |
+| 2 | incident face term mixes the alphaI-interface face gh with the cell-centre gh in pInc − ρI gh | \|G_f\| at incident-interface faces logged both ways on Day 4 wave-only (139 steps) | rejected: cell-centre gh median 144, p90 514, max 1295 N/m³; interface cell gh median 1518, p90 10006, max 11090 N/m³. Key removed. |
+| 3 | lam drops too quickly for small mismatches; lam = min(1, 2 ρ/ρI) | L2 moored, jobs 115443 (P1), 115444 (P2, + balance) | rejected: steps 6193 / 6009, air 2.75 / 3.45 m/s, event unchanged. Key removed. |
+| 4 | one-step kick when the incident water leaves an air cell | patch log, job 115500 (P3): 346 cells in front of the box, every step 20-23 s | **proven**, see below |
+
+## The kick (proven)
+
+Energy input to Uc over the event (20.9-21.3 s, patch in front of the box, P3 = all-in + sync + airFill zero + noResetSource + balance):
+
+| cells | pc + gravity | convection | bracket (inc) | closure cell | closure face |
+|---|---|---|---|---|---|
+| air, alphaI = 0 | +12 | −402 | **+496** | 0 | +66 |
+| air, alphaI > 0 | −295 | −45 | **+1135** | −834 | +266 |
+| water side | −35 | −19 | +8 | −2 | +4 |
+
+The source cells are those the surface crosses; Uc reaches 6-8 m/s in them. One of them, step by step (cell 3852):
+
+| t (s) | alpha1 | alphaI | ρI | lam | UI_x | Uc_x | a_x closure cell (m/s²) | predicted |
+|---|---|---|---|---|---|---|---|---|
+| 21.1123 | 0.0000 | 0.1055 | 106.4 | 0.009 | +0.273 | +0.27 | −16 | −4 |
+| 21.1161 | 0.0000 | 0.0522 | 53.1 | 0.019 | +0.274 | +0.07 | −8 | +0 |
+| 21.1198 | 0.0000 | 0.0001 | 1.1 | 0.896 | +0.040 | **−8.13** | **−2930.0** | **−2929.7** |
+| 21.1204 | 0.0000 | 0.0000 | 1.0 | 1.000 | +0.019 | −7.13 | −7 | −4 |
+
+Prediction: −(ρ0 − lam ρI0)(UI − UI0)/Δt/ρ. The time part of the UI inertia terms keeps the old-time incident mass ρI0, while lam = ρ/ρI is evaluated at the new time. When the incident water leaves a real-air cell in one step, lam jumps from 0.02 to 1 and the term is −52 ΔUI/Δt on 1 kg/m³ of air. The time step falls from 3.7 ms to 0.5 ms.
+
+**Fix (`zoneFixedPointLamOld`):** lam = min(1, ρ/ρI, ρ0/ρI0) (`swenseUcEqn.H`, the zoneFixedPoint lam line). At ρ = ρI at both levels lam = 1, so the fixed point is unchanged.
+
+Gates with the key (2000 steps): Day 4 wave-only (zone active) 2059 steps and tutorial 2000 steps, Uc, pc, alpha1 − alphaI = 0.
+
+Same window with the fix (job 115518, Q3): largest closure-cell acceleration 136 m/s² (was 2930), max \|Uc\| in the patch 2.55 m/s (was 8.1), dt minimum 1.35 ms (was 0.5 ms).
+
+## Scoreboard (L2 moored, 2 cores)
+
+| run | job | configuration | steps / core-h | air max / mean of maxima (m/s) | wave at box / trough err (mm) / pitch mean, h1, h2 (°) |
+|---|---|---|---|---|---|
+| 3b (round 2) | 115371 | all-in + sync + airFill zero + noResetSource | 6098 / 0.241 | 2.23 / 1.17 | −0.8 % / −2.7 / +1.05, 3.28, 4.01 |
+| Q1 | 115514 | 3b + `zoneFixedPointLamOld` | 6261 / 0.251 | **2.00 / 1.10** | −0.8 % / −2.8 / +1.05, 3.26, 4.08 |
+| Q2 | 115515 | Q1 + `incidentPressureBalance` | 5838 / 0.257 | 2.46 / 1.53 | −1.6 % / −1.9 / +0.98, 3.14, 3.63 |
+| plain geometric | – | – | 4586 / 0.163 | 1.70 / 1.00 | −4.1 % / −28.7 / +0.59, 2.91, 3.78 |
+
+Steps per eighth of the wave period, 13-23 s (5 periods): plain 303 263 239 216 245 297 280 291; Q1 507 411 599 339 295 316 234 181; Q2 620 447 291 295 259 225 194 165.
+
+## What remains
+
+The once-per-period excess is still there after the fix: about 2× plain's steps in the first two or three eighths of the period, fewer than plain in the last three. With the kick removed, no single term dominates the energy input in the patch any more (Q3: bracket +983 against closure cell −966 in mismatch air cells; closure face +163 to +234; pressure + gravity −173 to +40), and the air there moves at up to 2.5 m/s.
+The largest remaining accelerations in air are the closure face term (up to 2081 m/s² in cells with lam 0.07-0.2) and pressure + gravity (up to 1904 m/s²). Whether they cancel face by face is not established.
+
+## Recommended configuration now
+
+all-in + `geoReconSync` + `airFill zero` + `incidentNoResetSource` + `zoneFixedPointLamOld`: F1 exact, F2 met (2.00 m/s), F4 held (wave −0.8 %, trough −2.8 mm, pitch h1 +3 %), cost 1.37× plain's steps.
+
+---
+
+# Round 4: Air2Air on, cause of the mesh-dependent air speed found (30 Nov 2026)
+
+Set-up for every run here: all-in + `geoReconSync` + `incidentNoResetSource` + `zoneFixedPointLamOld`, **`airFill air2air`**, momentum blend on, zone active. L2 moored 0-23 s on 2 cores unless stated. Map of the solver: `diag/swense_map.md`.
+
+Finish line: EXACT; COST ≤ 0.21 core-h (1.3 × 0.163; today's plain run costs 0.126); AIR ≤ 2.04 m/s; WAVE within 1 %, trough within 3 mm; MOTIONS against plain L4 and the experiment.
+
+## Cause 1 (proven by its fix): the pressure jump of the wave model on the incident surface
+
+**Plain words.** The incident pressure is the blend γ·p_W + (1 − γ)·p_A (`swenseIncident.C` blendCell, the two `p +=` lines). The Stokes II water pressure is not zero on its own surface (tens of pascals), and the air pressure starts from −ρa·g·z. So pInc jumps across the incident surface. The incident face term G_f = snGrad(pInc − ρI·gh) + ghI_f·snGrad(ρI) (`swenseUcEqn.H`, `faceG`) then carries that jump divided by the cell size on the faces of the first dry layer. It acts wherever lam_f < 1, i.e. at mismatched cells next to the body, on air. The maths note names it: in finite-volume form the pressure residual of the blend is "the pressure jump of the wave model" (momentum_swense_Rev1, Section 8, Corollary 4).
+
+**Measured (riLog, RIFAR: far from the body, per unit incident mass, m/s²):**
+
+| first dry layer above the incident surface | 33 mm cells (L2) | 8.3 mm cells (L4) |
+|---|---|---|
+| pressure-face part, Air2Air (jobs 118283, 118285) | 83 | 338 |
+| pressure-face part, zero fill (118284, 118286) | 82 | 338 |
+| inertia part r_c | 3.0 | 12.7 |
+| pressure-face part with the fix, `water` (118339, 118340) | 21 | 26 |
+
+- 83 × 0.033 and 338 × 0.0083 give the same pressure step on both meshes: the force grows as 1/h.
+- It is the same for both air fills, so Air2Air is not the cause.
+- Second dry layer: 0.6 m/s²; water side: below 0.1 m/s².
+
+**Fix: `incidentPressureContinuous` (waveProperties; off, air, water), commit 776fdd0.**
+- `water`: p_W is shifted in each column by its value on the surface, so that it meets the air hydrostatic pressure there (`swenseIncident.C`, `waterPContinuous`).
+- `air`: the air side starts from p_W on the surface (`airPContinuous`).
+- pInc enters the solve only through (1 − lam_f)·G_f and the output p, so pure waves cannot change.
+
+**Gates (Day 4 wave-only, zone active, 2101 steps):** `air` job 118312 and `water` job 118341: max|Uc| = 0, max|pc| = 0, max|alpha1 − alphaI| = 0.
+
+## Scoreboard (L2 moored, Air2Air)
+
+| run | job | change | steps / core-h | air max / mean of maxima (m/s) | wave at box / trough err (mm) | surge / heave (mm) | pitch mean, h1, h2 (°) |
+|---|---|---|---|---|---|---|---|
+| baseline | 118263 | – | 6857 / 0.278 | 2.85 / 1.54 | −0.9 % / −2.9 | 119.6 / 61.7 | +1.07, 3.29, 4.18 |
+| 1 | 118289 | `convTotalLimiter` | 6987 / 0.286 | 2.50 / 1.44 | −0.9 % / −2.9 | 119.6 / 61.7 | +1.09, 3.31, 4.23 |
+| 2 | 118301 | speed set (fastTables, updateTolerance 1e-10, swenseFastIncTerm, swenseLogInterval 20, psiProj 1e-8) | 6868 / 0.242 | 2.88 / 1.64 | −1.0 % / −2.9 | 119.6 / 61.7 | +1.08, 3.30, 4.18 |
+| 3 | 118302 | `incidentPressureBalance` | 6445 / 0.282 | 3.30 / 2.00 | −1.6 % / −2.0 | 118.3 / 61.7 | +0.99, 3.17, 3.70 |
+| 4 | 118303 | `zoneFixedPointLamPow 0.25` | 6375 / 0.261 | 3.39 / 2.40 | −1.2 % / −2.3 | 119.3 / 61.7 | +1.04, 3.16, 3.88 |
+| 5 | 118310 | `incidentPressureContinuous air` | 5626 / 0.241 | **1.46** / 1.01 | −1.6 % / −1.3 | 118.3 / 60.4 | +0.90, 3.02, 3.43 |
+| 6 | 118339 | `incidentPressureContinuous water` | **5611** / 0.239 | **0.99** / 0.70 | −1.4 % / −1.5 | 115.3 / 60.6 | **+0.51**, 3.32, 3.46 |
+| plain geometric L2 | 115666 | – | 4586 / 0.126 | 1.70 / 1.00 | −4.1 % / −28.7 | 117.0 / 58.8 | +0.59, 2.91, 3.78 |
+| plain geometric L4 | 115672 | – (8 cores) | 4718 / 0.751 | 0.88 / 0.70 | −1.3 % / −4.7 | 124.3 / 59.2 | +1.08, 4.08, 4.23 |
+| experiment | | | | | | 109.1 / 54.7 | +0.37, 3.17, 1.62 |
+
+L4 (8 cores): baseline 9664 steps (job 118264); `air` 6807 (118311); plain 4718.
+
+**Reading.**
+- Run 6 meets AIR (0.99 m/s, below plain's 1.70) and EXACT, and holds the trough. Steps fall 18 % on L2 and 30 % on L4 (`air`): the gain grows with refinement, as the 1/h law says it should.
+- WAVE at the box is −1.4 % (line: 1 %). The gauge at x = −0.25 m reads the incident plus the wave scattered by the box, and the box loads changed.
+- Motions move toward the experiment in every number except pitch h1, which stays at +5 %: pitch mean +1.07 → +0.51° (experiment +0.37), pitch h2 4.18 → 3.46° (1.62), surge 119.6 → 115.3 mm (109.1), heave 61.7 → 60.6 mm (54.7).
+- COST: 0.239 core-h. Run 2 shows the speed set is worth 13 % at unchanged results; the combination is running (jobs 118343 L2, 118344 L4).
+
+## Rejected this round (not to be repeated)
+
+| candidate | test | result |
+|---|---|---|
+| incident inertia residual ρa·\|Δu\|²/h in the air layer (map candidate 1) | riLog, 4 runs | r_c is 3 m/s² on 33 mm cells, the same for Air2Air and zero fill |
+| limiter not additive over Uc and UI | run 1 | exact, no step gain; the earlier gain with upwind (L4, −25 % against plain's −13 %) was upwind's damping |
+| size of the gravity term (reference height ±0.3 m, L4, zero fill) | jobs 118249, 118250 | steps 7515 / 7528 against 7526 |
+| sharper lam (power 4, 16, zero fill) | jobs 118057-118061 | +20 to +44 % steps |
+| mesh motion as the cause (L4, zero fill) | jobs 117845, 117847, 118046, 118047 | not the cause; outerDistance 0.8 is a free case setting (SWENSE 9117 → 7343 steps, plain 4718 → 4391) |
+
+## Cost per step (from the logs of the baseline and plain L2 runs)
+
+Linear-solver iterations per time step: SWENSE 770 (pc 6 × 52, psiProj 2 × 129, pcCorr 2 × 99), plain 180 (p_rgh 6 × 28, pcorr 2 × 4.6). The flux correction after the mesh motion (`swenseCorrectPhi.H`) uses the pc settings (PCG/DIC, 1e-6 and 1e-7), where plain's pcorr uses a GAMG-preconditioned solver at 1e-5. Not changed yet.
+
+## Final configuration of this round and where the finish line stands
+
+Final = baseline keys + `incidentPressureContinuous water` + speed set (Air2Air `fastTables yes`, relaxationZone `updateTolerance 1e-10`, controlDict `swenseFastIncTerm true`, `swenseLogInterval 20`, psiProj tolerance 1e-8). `airFill air2air`.
+
+| run | job | mesh, cores | steps / core-h | air max / mean of maxima (m/s) | wave at x = −2 / at box / trough err (mm) | surge / heave (mm) | pitch mean, h1, h2 (°) |
+|---|---|---|---|---|---|---|---|
+| final | 118343 | L2, 2 | 5543 / 0.204 | 1.06 / 0.74 | +0.1 % / −1.4 % / −1.5 | 115.1 / 60.6 | +0.43, 3.24, 3.36 |
+| final, outerDistance 0.8 | 118347 | L2, 2 | 5269 / 0.195 | 1.21 / 0.87 | – / −1.3 % / −1.3 | 115.6 / 60.5 | +0.51, 3.32, 3.30 |
+| plain | 115666 | L2, 2 | 4586 / 0.126 | 1.70 / 1.00 | +2.2 % / −4.1 % / −28.7 | 117.0 / 58.8 | +0.59, 2.91, 3.78 |
+| plain, outerDistance 0.8 | 118348 | L2, 2 | 4315 / 0.114 | 1.49 / 0.98 | – / −4.3 % / −29.8 | 116.4 / 59.0 | +0.19, 2.71, 3.48 |
+| `water` only | 118340 | L4, 8 | 5884 / 1.769 | 1.57 / 0.88 | −0.1 % / −1.6 % / −0.8 | 119.1 / 60.5 | +1.02, 3.14, 3.90 |
+| final | 118344 | L4, 8 | 5875 / 1.493 | – | – | – | +1.02, 3.15, 3.91 |
+| baseline | 118264 | L4, 8 | 9664 / 2.602 | 1.76 / 0.98 | −0.1 % / −0.9 % / −0.9 | 119.2 / 61.8 | +1.09, 3.30, 4.02 |
+| plain | 115672 | L4, 8 | 4718 / 0.751 | 0.88 / 0.70 | −3.5 % / −1.3 % / −4.7 | 124.3 / 59.2 | +1.08, 4.08, 4.23 |
+| experiment | | | | | | 109.1 / 54.7 | +0.37, 3.17, 1.62 |
+
+Gates on the final keys (Day 4 wave-only, zone active, job 118345): 2101 steps, max|Uc| = 0, max|pc| = 0, max|alpha1 − alphaI| = 0. Tutorial gate job 118346: see jobs.txt.
+
+Steps by interval (plain / baseline / final):
+
+| | 0-3 s | 3-6 s | 6-13 s | 13-23 s | 13-23 s ratio final / plain |
+|---|---|---|---|---|---|
+| L2 | 343 / 661 / 623 | 584 / 973 / 681 | 1513 / 2117 / 1628 | 2146 / 3106 / 2611 | 1.22 |
+| L4 | 197 / 725 / 535 | 551 / 1600 / 849 | 1567 / 2938 / 1780 | 2403 / 4401 / 2711 | 1.13 |
+
+- In steady state SWENSE now takes 1.22× plain's steps on L2 and 1.13× on L4 (baseline 1.45× and 1.83×). The excess no longer grows with refinement.
+- 0-6 s holds 377 of the 957 extra steps on L2 and 636 of 1157 on L4: SWENSE has the ramped wave at the box from t = 0, plain's tank is calm until the wave arrives.
+- Wider mesh motion (outerDistance 0.8) removes about 5 % of the steps in both codes; the ratio stays 1.22. Plain's pitch moves with it (2.91 → 2.71°, mean +0.59 → +0.19°); SWENSE's less (3.24 → 3.32°).
+
+Finish line on L2 (run 118343):
+- EXACT: met for the final keys on Day 4 wave-only.
+- COST: 0.204 core-h, under the 0.21 line of the brief. Against today's plain run (0.126) it is 1.62×.
+- AIR: 1.06 m/s, met (plain 1.70).
+- WAVE: trough met (−1.5 mm). At the box −1.4 %, outside the 1 % line. The incident is unchanged (+0.1 % at x = −2); plain L4 reads −1.3 % at the box gauge, which also holds the wave scattered by the box.
+- MOTIONS against plain L4: heave within 5 % (+2 %); surge −7 %; pitch mean, h1, h2 not within 5 %. Against the experiment: pitch mean +0.43 against +0.37°, h1 +2 %, h2 +107 % (plain L4 +161 %).
+- Open: the pitch mean is +0.51° on L2 and +1.02° on L4 with the same keys, so the motions are not yet mesh-independent.
