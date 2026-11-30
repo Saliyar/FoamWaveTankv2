@@ -381,3 +381,25 @@ Finish line on L2 (run 118343):
 - WAVE: trough met (−1.5 mm). At the box −1.4 %, outside the 1 % line. The incident is unchanged (+0.1 % at x = −2); plain L4 reads −1.3 % at the box gauge, which also holds the wave scattered by the box.
 - MOTIONS against plain L4: heave within 5 % (+2 %); surge −7 %; pitch mean, h1, h2 not within 5 %. Against the experiment: pitch mean +0.43 against +0.37°, h1 +2 %, h2 +107 % (plain L4 +161 %).
 - Open: the pitch mean is +0.51° on L2 and +1.02° on L4 with the same keys, so the motions are not yet mesh-independent.
+
+## Longer runs: the 13-23 s window is too short for pitch (L2, 0-43 s, 2 cores)
+
+| run | job | window | pitch mean, h1, h2 (°) | surge mean / h1 (mm) | heave h1 (mm) | steps to 23 s / 23-43 s |
+|---|---|---|---|---|---|---|
+| final (fix + speed set) | 118351 | 13-23 s | +0.43, 3.24, 3.36 | +5.2 / 115.1 | 60.6 | 5543 / 4865 |
+| | | 23-33 s | +0.37, 2.58, 3.01 | +4.5 / 115.3 | 60.9 | |
+| | | 33-43 s | +0.58, 2.65, 2.46 | +5.2 / 116.3 | 60.7 | |
+| baseline | 118352 | 13-23 s | +1.07, 3.29, 4.18 | +6.5 / 119.6 | 61.7 | 6857 / 6588 |
+| | | 23-33 s | +1.07, 3.36, 4.67 | +6.7 / 120.1 | 61.7 | |
+| | | 33-43 s | +1.01, 3.39, 4.77 | +6.5 / 120.6 | 61.7 | |
+| plain geometric | 118353 | 13-23 s | +0.59, 2.91, 3.78 | +8.2 / 117.0 | 58.8 | 4586 / 4665 |
+| | | 23-33 s | +0.74, 3.72, 3.83 | +6.7 / 116.2 | 58.6 | |
+| | | 33-43 s | +0.85, 3.59, 3.31 | +8.0 / 114.0 | 58.4 | |
+| experiment | | | +0.37, 3.17, 1.62 | – / 109.1 | 54.7 | |
+
+- **Steps.** From 23 to 43 s the final configuration takes 4865 steps against plain's 4665: 1.04×. The baseline takes 6588 (1.41×). Over 0-43 s: 10408 against 9251 (1.125×).
+- **Surge and heave** are steady in all three codes.
+- **Pitch is not steady over 10 s windows in any code.** Plain's first harmonic goes 2.91, 3.72, 3.59°. The final configuration goes 3.24, 2.58, 2.65°, the baseline 3.29, 3.36, 3.39°. Statements about pitch from the 13-23 s window alone, including the ones earlier in this round, do not hold.
+- With the fix the later pitch first harmonic is 2.6° (experiment 3.17°, −17 %), where the baseline is at +7 % and plain L2 at +15 %. The second harmonic falls toward the experiment (2.46 against 1.62°; baseline 4.77°). Whether the lower first harmonic comes from the loads of the `water` shift or from the missing air jets is not separated yet: 43 s runs of the `air` variant (L2) and of final and plain on L4 are running (jobs in lev/jobs.txt).
+
+Tested and left out: the flux correction with plain's pcorr solver settings (key in `swenseCorrectPhi.H`: an fvSolution entry matching `pcCorr` is used if present). Iterations per solve 99 → 4.5, run time unchanged (366 against 367 s), pitch 3.24 → 3.29° (job 118350).

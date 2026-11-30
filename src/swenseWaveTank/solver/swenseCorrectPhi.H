@@ -79,9 +79,13 @@ forAll(Uc.boundaryField(), patchi)
             pcCorrEqn.setReference(pcRefCell, scalar(0));
         }
 
+        // Solver controls: an fvSolution entry matching "pcCorr" if there is one (as pcorr of the plain solvers),
+        // otherwise those of pc and pcFinal as before
         pcCorrEqn.solve
         (
-            mesh.solverDict
+            mesh.solution().subDict("solvers").found("pcCorr", keyType::REGEX)
+          ? mesh.solverDict("pcCorr")
+          : mesh.solverDict
             (
                 pimple.finalNonOrthogonalIter() ? "pcFinal" : "pc"
             )
