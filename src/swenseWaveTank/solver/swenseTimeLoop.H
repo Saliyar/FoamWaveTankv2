@@ -147,6 +147,7 @@ while (runTime.run())
         if (pimple.finalIter())
         {
             #include "swensePgLog.H"
+            #include "swenseRiLog.H"
         }
     }
 

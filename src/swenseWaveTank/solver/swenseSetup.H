@@ -513,6 +513,12 @@ Info<< "SWENSE zoneFixedPoint " << zoneFixedPoint << endl;
 const bool zfpLamOld =
     mesh.thisDb().lookupObject<IOdictionary>("waveProperties").lookupOrDefault<Switch>("zoneFixedPointLamOld", false);
 Info<< "SWENSE zoneFixedPointLamOld " << zfpLamOld << endl;
+// zoneFixedPointLamPow n (waveProperties, default 1 = off): lam = min(1, rho/rhoI, ...)^n. lam weights two forms of the
+// incident surface force on the faces (lam ghfI snGrad(rhoI) and (1 - lam) of the compact pressure form); n > 1 narrows
+// the range of density ratios where both act together. lam = 1 at rho = rhoI for every n: the fixed point is unchanged.
+const scalar zfpLamPow =
+    mesh.thisDb().lookupObject<IOdictionary>("waveProperties").lookupOrDefault<scalar>("zoneFixedPointLamPow", 1);
+Info<< "SWENSE zoneFixedPointLamPow " << zfpLamPow << endl;
 // Courant-limiter log (controlDict ucCellLogCo, default off; serial runs): swenseTimeStep.H logs the cell of the
 // largest Courant number every step (COLOG line) and swenseUcCellLog.H (with ucCellLog on) logs its Uc terms
 // incidentNoResetSource (waveProperties, default off): the inertia terms of UI in the Uc equation,

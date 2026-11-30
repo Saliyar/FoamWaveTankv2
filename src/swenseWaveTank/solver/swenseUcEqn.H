@@ -134,6 +134,11 @@
                 {
                     lam[c] = min(lam[c], rho.oldTime()[c]/rhoI.oldTime()[c]);
                 }
+                // zoneFixedPointLamPow n (default 1 = unchanged): lam^n, still 1 at rho = rhoI
+                if (zfpLamPow != 1)
+                {
+                    lam[c] = std::pow(double(max(lam[c], scalar(0))), double(zfpLamPow));
+                }
 
                 if (lam[c] < 0.5)
                 {
