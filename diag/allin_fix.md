@@ -403,3 +403,26 @@ Finish line on L2 (run 118343):
 - With the fix the later pitch first harmonic is 2.6° (experiment 3.17°, −17 %), where the baseline is at +7 % and plain L2 at +15 %. The second harmonic falls toward the experiment (2.46 against 1.62°; baseline 4.77°). Whether the lower first harmonic comes from the loads of the `water` shift or from the missing air jets is not separated yet: 43 s runs of the `air` variant (L2) and of final and plain on L4 are running (jobs in lev/jobs.txt).
 
 Tested and left out: the flux correction with plain's pcorr solver settings (key in `swenseCorrectPhi.H`: an fvSolution entry matching `pcCorr` is used if present). Iterations per solve 99 → 4.5, run time unchanged (366 against 367 s), pitch 3.24 → 3.29° (job 118350).
+
+## Pitch by mesh level, 0-43 s (pitch mean, h1, h2 in °; surge h1 and heave h1 in mm)
+
+| run | job | 13-23 s | 23-33 s | 33-43 s | steps to 23 s / 23-43 s |
+|---|---|---|---|---|---|
+| final, L1 | 118370 | +0.66, 3.33, 3.65; 116.1; 60.6 | +0.73, 3.06, 3.72; 116.9; 60.7 | +0.70, 2.49, 3.25; 116.8; 60.9 | 5509 / 5132 |
+| final, L2 | 118351 | +0.43, 3.24, 3.36; 115.1; 60.6 | +0.37, 2.58, 3.01; 115.3; 60.9 | +0.58, 2.65, 2.46; 116.3; 60.7 | 5543 / 4865 |
+| final, L3 | 118371 | +0.63, 3.41, 3.73; 116.7; 60.7 | +0.35, 2.97, 3.32; 114.7; 60.7 | +0.49, 2.56, 2.76; 117.0; 61.0 | 5285 / 4935 |
+| final, L4 | 118355 | +1.02, 3.15, 3.91; 119.1; 60.5 | +0.95, 3.36, 4.00; 120.7; 60.5 | +0.90, 3.42, 3.91; 120.6; 60.6 | 5875 / 5546 |
+| `air` variant, L2 | 118354 | +0.90, 3.02, 3.43; 118.3; 60.4 | +0.70, 2.41, 3.29; 117.0; 60.5 | +0.75, 2.58, 3.19; 117.8; 60.6 | 5626 / 5050 |
+| baseline, L2 | 118352 | +1.07, 3.29, 4.18; 119.6; 61.7 | +1.07, 3.36, 4.67; 120.1; 61.7 | +1.01, 3.39, 4.77; 120.6; 61.7 | 6857 / 6588 |
+| baseline, L4 | 118372 | +1.09, 3.30, 4.02; 119.2; 61.8 | +1.00, 3.30, 4.23; 120.8; 61.9 | +1.02, 3.31, 4.23; 121.2; 61.9 | 9664 / 8595 |
+| plain, L2 | 118353 | +0.59, 2.91, 3.78; 117.0; 58.8 | +0.74, 3.72, 3.83; 116.2; 58.6 | +0.85, 3.59, 3.31; 114.0; 58.4 | 4586 / 4665 |
+| plain, L4 | 118356 | +1.08, 4.08, 4.23; 124.3; 59.2 | +1.27, 3.90, 5.39; 125.0; 59.0 | +1.05, 3.84, 4.86; 125.8; 59.4 | 4718 / 4867 |
+| experiment | | +0.37, 3.17, 1.62; 109.1; 54.7 | | | |
+
+- Steps 23-43 s against plain: final L2 1.04×, final L4 1.14×; baseline L2 1.41×, baseline L4 1.77×.
+- With the fix, L1, L2 and L3 agree with each other at 33-43 s (pitch h1 2.5-2.65°, surge 116-117 mm, pitch mean 0.5-0.7°, h2 2.5-3.3°). L4 with the fix stays with the unfixed runs (3.4°, 120.6 mm, +0.9°, 3.9°).
+- The `air` and `water` variants give the same pitch on L2, so the change comes from removing the pressure jump, not from the side that is shifted.
+- The pitch of the fixed L1-L3 runs is still falling from window to window (L1: 3.33, 3.06, 2.49°), and that of L4 is rising (3.15, 3.36, 3.42°). 43 s does not settle it. Runs to 103 s (L2: final, baseline, plain) and 83 s (L4 final) are running.
+- Open cause: why the fixed L4 run keeps the baseline pitch while its air speed, step count and first-layer residual fall like the others.
+
+Tutorial gate on the final keys (job 118346): 8814 steps, max|Uc| = 0, max|pc| = 0, max|alpha1 − alphaI| = 0.
