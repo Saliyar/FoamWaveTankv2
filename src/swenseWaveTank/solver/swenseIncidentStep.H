@@ -5,6 +5,9 @@
 {
     // 1b, 1c: momentum blend in the cells, raw face velocity on the faces
     incident.blend(alphaI);
+#ifdef SWT
+    SWT(11)
+#endif
 
     // Logging only: |grad UInc| of the raw blend, before the projection
     if (budgetOn)
@@ -55,6 +58,9 @@
     }
 
     phiIRel = phiInc - meshPhi;
+#ifdef SWT
+    SWT(12)
+#endif
 
     // Log: iterations and the size of the flux correction per unit area,
     // split by the face fraction a_f (internal faces)

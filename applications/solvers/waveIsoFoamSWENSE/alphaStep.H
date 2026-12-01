@@ -59,6 +59,7 @@ U == incident.UInc() + Uc;
 
     rhoPhiI = advectorI.getRhoPhi(rho1f, rho2f);
 }
+SWT(8)
 
 {
     // Absolute total flux for switch a (updated every step; unused otherwise)
@@ -73,3 +74,4 @@ U == incident.UInc() + Uc;
 
     rhoPhi = advector.getRhoPhi(rho1f, rho2f);
 }
+SWT(9)

@@ -117,6 +117,7 @@
         )
     );
 
+    SWT(15)
     // Limited closure (waveProperties limitedClosure, default off).
     // lam = 0 in cells where max(rho,rhoI)/min(rho,rhoI) > 2, else 1;
     // lamf = min of owner and neighbour (boundary: lam of the owner cell).
@@ -352,6 +353,7 @@
         }
     }
 
+    SWT(16)
     fvVectorMatrix UcEqn
     (
         fvm::ddt(rho, Uc)
@@ -363,6 +365,7 @@
     );
 
     UcEqn.relax();
+    SWT(17)
 
     // Face term of the limited closure; exactly zero when limitedClosure is
     // off, because lamf = 1 then. V4 of the incident pressure balance
@@ -535,6 +538,7 @@
         #include "swenseZoneSourceLog.H"
     }
 
+    SWT(18)
     if (pimple.momentumPredictor())
     {
         solve
@@ -552,3 +556,4 @@
             )
         );
     }
+    SWT(19)

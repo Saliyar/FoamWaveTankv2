@@ -481,3 +481,47 @@ Experiment: +0.37°, 3.17°, 1.62°; surge 109.1 mm; heave 54.7 mm.
 | MOTIONS against plain L4 | not met and not meetable together with the experiment: plain L4 pitch h1 is 21-28 % above the experiment, SWENSE L4 within 3 % of it |
 
 Not done: where the per-step time goes (profile); why L4 takes the high pitch response and L1-L3 the low one in SWENSE; the box-gauge reading.
+
+## Round 5: where the per-step time goes (profile)
+
+Key `swenseTimeLog true` (controlDict, default off): wall-clock time of each part of the time step, printed as
+`SWTIME <step> <part> <seconds> <percent>` (swenseTimeLoop.H; stamps in alphaStep.H, swenseIncidentStep.H, swenseUcEqn.H,
+swensePcEqn.H). Plain was timed with a throwaway copy (build `tp`, source in the run tree under
+speed/gravity/build/src/plaintime; plain in the repository is untouched). Final configuration, 0-23 s.
+Jobs: tm_L2_a2a 118704, tp_L2 118705, tm_L4_a2a 118706, tp_L4 118707.
+
+Time per step (ms, mean over processors):
+
+| Part | L2 SWENSE | L2 plain | L4 SWENSE | L4 plain |
+|---|---|---|---|---|
+| Mesh motion (mesh.update: body, mooring, mesh) | 9.2 | 9.9 | 11.2 | 12.3 |
+| Flux correction after mesh motion (pcorr) | 6.2 | 7.1 | 15.5 | 13.2 |
+| Function objects and loop overhead ("other") | 10.5 | 12.1 | 14.3 | 15.9 |
+| Volume-fraction advection (SWENSE: two fields) + relaxation/reset | 6.9 | 4.6 | 8.4 | 5.5 |
+| Wave model at the cells (movePoints, evaluate, blend, relax.update) | 5.3 | 0 | 6.6 | 0 |
+| Incident projection (psiProj solve) | 6.8 | 0 | 18.7 | 0 |
+| Gravity force (two forced reconstructions) | 4.7 | 0.4 | 6.2 | 0.7 |
+| Momentum matrix and incident terms | 2.5 | 0.7 | 3.3 | 1.0 |
+| Pressure equation (3 correctors) | 12.4 | 9.0 | 22.5 | 15.5 |
+| Courant, write, rest | 0.6 | 0.6 | 0.8 | 0.8 |
+| Total | 65.1 | 44.3 | 105.5 | 65.0 |
+
+Extra time of SWENSE per step: 20.8 ms on L2 (1.47x plain), 40.5 ms on L4 (1.62x). Split of the extra:
+
+| Part | L2 | L4 |
+|---|---|---|
+| Incident projection | 6.8 | 18.7 |
+| Pressure equation | 3.4 | 7.0 |
+| Wave model at the cells | 5.3 | 6.6 |
+| Gravity force | 4.4 | 5.5 |
+| Second advection, relaxation, reset | 2.4 | 2.9 |
+| Momentum terms | 1.8 | 2.4 |
+| Mesh, flux correction, function objects | -3.2 | -0.7 |
+
+- The projection solve is PCG with DIC to 1e-8, two passes: 215 iterations per step on L2, 461 on L4. Its share of the
+  extra grows with refinement (33 % on L2, 46 % on L4).
+- Correction of the earlier statement "the cost is not in the linear solvers": the test behind it changed the flux
+  correction solve only (pcCorr), which costs the same in both codes. The projection and the pressure equation are
+  linear solves and carry 10.2 of 20.8 ms on L2 and 25.7 of 40.5 ms on L4.
+- About half of every step is the same in both codes: mesh motion, flux correction and function objects
+  (26 ms of 44 on L2 plain, 41 of 65 on L4 plain).

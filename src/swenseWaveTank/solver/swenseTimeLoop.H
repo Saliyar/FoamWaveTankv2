@@ -17,10 +17,39 @@ const bool budgetLog =
 const bool ucCellLog =
     runTime.controlDict().lookupOrDefault<bool>("ucCellLog", false);
 
+// swenseTimeLog (controlDict, default off): wall-clock time of each part of the time step, summed over the run and
+// printed every 500 steps and at the end as "SWTIME <part> <seconds> <percent>". Timing only; no field is touched.
+const bool swTimeLog = runTime.controlDict().lookupOrDefault<bool>("swenseTimeLog", false);
+const wordList swTn
+({
+    "courant_deltaT", "externalWave_step", "mesh_update", "gh_meshPhi", "incident_movePoints", "relax_update",
+    "correctPhi", "incident_evaluate_alphaH", "alphaI_advect", "alpha1_advect", "alpha_relax_reset_rho",
+    "incident_blend", "incident_projection", "reset_in_zone", "gravity_force", "Uc_incident_term",
+    "Uc_closure_sources", "Uc_matrix", "Uc_face_term", "Uc_solve", "pc_HbyA_fluxes", "pc_solve", "pc_after",
+    "logs_checks", "tail_totals", "write", "other"
+});
+scalarList swT(swTn.size(), 0.0);
+clockValue swT0(clockValue::now());
+#define SWT(i) if (swTimeLog) { const clockValue swT1(clockValue::now()); swT[i] += double(swT1 - swT0); swT0 = swT1; }
+#define SWTPRINT \
+    if (swTimeLog) \
+    { \
+        scalarList swG(swT); scalar swS = 0; \
+        forAll(swG, i) { reduce(swG[i], sumOp<scalar>()); swS += swG[i]; } \
+        forAll(swG, i) \
+        { \
+            Info<< "SWTIME " << runTime.timeIndex() << ' ' << swTn[i] << ' ' << swG[i]/Pstream::nProcs() \
+                << ' ' << 100*swG[i]/(swS + VSMALL) << nl; \
+        } \
+        Info<< endl; \
+    }
+
 while (runTime.run())
 {
+    SWT(26)
     // Courant numbers (logged) and, with adjustTimeStep yes, the new step
     #include "swenseTimeStep.H"
+    SWT(0)
 
     runTime++;
 
@@ -33,6 +62,7 @@ while (runTime.run())
     // Grid2Grid record update for this time step (as waveFoam does), then
     // the water and air wave models and the relaxation target
     externalWave->step();
+    SWT(1)
 
     // Static mesh: the incident level is set once per time step, before the
     // PIMPLE loop (unchanged order)
@@ -43,6 +73,7 @@ while (runTime.run())
         alphaH.primitiveFieldRef() =
             incident.targetAlpha(runTime.value())().primitiveField();
         #include "swenseAlphaHLog.H"
+        SWT(7)
 
         // Steps 1a and 2: both fractions by the same routine, with the fluxes
         // and velocities of the previous level
@@ -50,6 +81,7 @@ while (runTime.run())
 
         // Relaxation toward alphaH, densities, Drho
         #include "swenseAlphaRelax.H"
+        SWT(10)
 
         // Steps 1b to 1d: incident field of the new level
         #include "swenseIncidentStep.H"
@@ -58,6 +90,7 @@ while (runTime.run())
         {
             #include "swenseResetInZone.H"
         }
+        SWT(13)
     }
 
     // Step 3: momentum (Uc) and pressure (pc)
@@ -70,7 +103,9 @@ while (runTime.run())
         // level (the order of waveIsoFoam.C:152-174).
         if (mesh.dynamic() && (pimple.firstIter() || moveMeshOuterCorrectors))
         {
+            SWT(26)
             mesh.update();
+            SWT(2)
 
             if (mesh.changing())
             {
@@ -81,12 +116,15 @@ while (runTime.run())
                 {
                     // Swept mesh flux, incident points and relaxation weight
                     meshPhi = mesh.phi();
+                    SWT(3)
                     incident.movePoints();
+                    SWT(4)
                     // Switch e: weight frozen at its step-0 value
                     if (!swenseNoWeightUpdate)
                     {
                         relax.update();
                     }
+                    SWT(5)
                 }
             }
 
@@ -95,7 +133,9 @@ while (runTime.run())
             // moved with fluxes relative to the new mesh motion.
             if (mesh.changing() && correctPhi && !swenseNoCorrectPhi)
             {
+                SWT(3)
                 #include "swenseCorrectPhi.H"
+                SWT(6)
             }
             phi = phiComp + phiInc - meshPhi;
             phiIRel = phiInc - meshPhi;
@@ -105,15 +145,18 @@ while (runTime.run())
             alphaH.primitiveFieldRef() =
                 incident.targetAlpha(runTime.value())().primitiveField();
             #include "swenseAlphaHLog.H"
+            SWT(7)
 
             #include "alphaStep.H"
             #include "swenseAlphaRelax.H"
+            SWT(10)
             #include "swenseIncidentStep.H"
 
             if (incidentResetInZone)
             {
                 #include "swenseResetInZone.H"
             }
+            SWT(13)
 
             // Relative total flux with the incident flux of the new level
             // (as the last line of swenseCorrectPhi.H does)
@@ -123,7 +166,9 @@ while (runTime.run())
         // Built with fluxinator: the complementary gravity term of the
         // selected model (waveIsoFoamSWENSE/swenseGravityForce.H)
         #ifdef FLUXINATOR_GRAVITY
+        SWT(26)
         #include "swenseGravityForce.H"
+        SWT(14)
         #endif
 
         #include "swenseUcEqn.H"
@@ -131,6 +176,7 @@ while (runTime.run())
         while (pimple.correct())
         {
             #include "swensePcEqn.H"
+            SWT(22)
         }
 
         if (pimple.turbCorr())
@@ -149,6 +195,7 @@ while (runTime.run())
             #include "swensePgLog.H"
             #include "swenseRiLog.H"
         }
+        SWT(23)
     }
 
     // Logging only: theorem residuals (switch theoremLog)
@@ -193,6 +240,7 @@ while (runTime.run())
         #include "swenseBudgetLog.H"
     }
 
+    SWT(23)
     // Relaxation of the complementary velocity in the zone
     Uc *= (1.0 - w);
     Uc.correctBoundaryConditions();
@@ -201,7 +249,10 @@ while (runTime.run())
     p == (hydroDiscrete ? pIncD : incident.pInc()) + pc + Drho*gh;
     p_rgh == p - rho*gh;
 
+    SWT(24)
     runTime.write();
+    SWT(25)
+    if (runTime.timeIndex() % 500 == 0 || !runTime.run()) { SWTPRINT }
 
     Info<< "ExecutionTime = " << runTime.elapsedCpuTime() << " s"
         << "  ClockTime = " << runTime.elapsedClockTime() << " s"

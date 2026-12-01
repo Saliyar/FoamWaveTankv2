@@ -48,6 +48,7 @@
     }
 
     constrainPressure(pc, Uc, phiHbyA, rAUf);
+    SWT(20)
 
     while (pimple.correctNonOrthogonal())
     {
@@ -82,6 +83,7 @@
         }
     }
 
+    SWT(21)
     Ucf = fvc::interpolate(Uc);
     {
         surfaceVectorField n(mesh.Sf()/mesh.magSf());
