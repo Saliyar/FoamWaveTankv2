@@ -426,3 +426,28 @@ Tested and left out: the flux correction with plain's pcorr solver settings (key
 - Open cause: why the fixed L4 run keeps the baseline pitch while its air speed, step count and first-layer residual fall like the others.
 
 Tutorial gate on the final keys (job 118346): 8814 steps, max|Uc| = 0, max|pc| = 0, max|alpha1 − alphaI| = 0.
+
+## Settled motions: L2 to 103 s, L4 to 83 s (output every 10 s instead of 1 s; otherwise the same cases)
+
+L2 (2 cores), per 10 s window: pitch mean, h1, h2 (°); surge h1; heave h1 (mm).
+
+| window | final (job 118379) | baseline (118380) | plain geometric (118381) |
+|---|---|---|---|
+| 13-23 s | +0.58, 3.37, 3.50; 115.5; 60.6 | +1.08, 3.30, 4.16; 119.6; 61.7 | +0.24, 2.61, 3.56; 115.5; 58.9 |
+| 23-33 s | +0.41, 2.79, 3.13; 114.9; 60.8 | +1.06, 3.35, 4.61; 120.3; 61.7 | +0.43, 2.46, 3.33; 116.8; 58.9 |
+| 33-43 s | +0.48, 2.52, 2.49; 116.0; 60.9 | +1.04, 3.39, 4.75; 120.7; 61.7 | +0.55, 2.37, 2.91; 117.2; 58.8 |
+| 43-53 s | +0.49, 2.46, 2.57; 115.1; 60.8 | +0.98, 3.43, 4.67; 121.1; 61.8 | +0.55, 2.29, 2.82; 117.2; 58.7 |
+| 53-63 s | +0.51, 2.44, 2.60; 114.9; 60.8 | +0.98, 3.54, 4.27; 122.2; 61.9 | +0.52, 2.40, 2.72; 116.6; 58.8 |
+| 63-73 s | +0.52, 2.44, 2.58; 115.0; 60.7 | +1.07, 3.58, 4.11; 122.6; 62.0 | +0.47, 2.44, 2.89; 116.3; 58.7 |
+| 73-83 s | +0.51, 2.42, 2.57; 115.0; 60.7 | +1.14, 3.53, 3.96; 123.2; 61.9 | +0.47, 2.46, 2.90; 116.8; 58.7 |
+| 83-93 s | +0.53, 2.43, 2.60; 115.0; 60.7 | +1.16, 3.55, 3.65; 123.5; 61.9 | +0.51, 2.42, 2.84; 117.2; 58.7 |
+| 93-103 s | +0.51, 2.44, 2.63; 115.0; 60.7 | +1.20, 3.38, 3.69; 123.7; 61.7 | +0.55, 2.42, 2.84; 117.7; 58.6 |
+| steps 0-103 s / wall | 24869 / 1564 s | 32210 / 2251 s | 21647 / 864 s |
+
+**Settled, same mesh (L2, 53-103 s): final against plain geometric.** Pitch mean +0.51 against +0.51°; pitch h1 2.44 against 2.42° (+1 %); pitch h2 2.60 against 2.84° (−8 %); surge 115.0 against 117.2 mm (−2 %); heave 60.7 against 58.7 mm (+3 %). The baseline (before the fix) is at +1.2°, 3.4-3.6°, 3.7°, 123.7 mm: 40 % above plain in pitch h1 and still drifting at 103 s.
+
+**Plain is sensitive to the output interval.** With output every 1 s (job 118353) plain L2 gave pitch h1 2.91, 3.72, 3.59° in the first three windows; with output every 10 s (job 118381) 2.61, 2.46, 2.37°. The write times change the time-step sequence (adjustable time step). So this moored box has two pitch responses near each other, a low one (h1 ≈ 2.4°, h2 ≈ 2.7°, mean ≈ 0.5°, surge ≈ 116 mm) and a high one (h1 ≈ 3.3-3.6°, h2 ≈ 4°, mean ≈ 1.0°, surge ≈ 120-124 mm), and a small disturbance decides which one a run takes. Short-window pitch comparisons between codes are therefore not meaningful for this case.
+
+L4 final to 83 s (job 118382, 8 cores, 22689 steps): pitch h1 3.13, 3.32, 3.29, 3.16, 3.16, 3.15, 3.07°; mean +1.02 → +0.72 to +0.84°; h2 3.89 → 3.1 to 3.5°; surge 119-120 mm; heave 60.6 mm. It is on the high response and slowly coming down. Plain L4 to 83 s: job 118386, running.
+
+Experiment: +0.37°, 3.17°, 1.62°; surge 109.1 mm; heave 54.7 mm.
