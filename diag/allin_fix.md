@@ -525,3 +525,17 @@ Extra time of SWENSE per step: 20.8 ms on L2 (1.47x plain), 40.5 ms on L4 (1.62x
   linear solves and carry 10.2 of 20.8 ms on L2 and 25.7 of 40.5 ms on L4.
 - About half of every step is the same in both codes: mesh motion, flux correction and function objects
   (26 ms of 44 on L2 plain, 41 of 65 on L4 plain).
+
+### Projection solve with a multigrid preconditioner (jobs 118729, 118730): no gain
+
+psiProj as PCG with GAMG preconditioner (the pcorr settings), tolerance 1e-8 unchanged.
+
+| | L2 DIC | L2 GAMG | L4 DIC | L4 GAMG |
+|---|---|---|---|---|
+| psiProj iterations per step | 215 | 13 | 461 | 15 |
+| Projection time per step (ms) | 6.8 | 9.1 | 18.7 | 17.2 |
+| Steps | 5543 | 5656 | 5875 | 5905 |
+| Wall (s) | 362 | 384 | 632 | 625 |
+
+Iterations fall by a factor of 16 to 30 but the time does not: the multigrid levels are rebuilt at every solve because
+the mesh moves. Rejected.
