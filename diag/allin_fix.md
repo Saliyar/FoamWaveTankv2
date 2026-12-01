@@ -539,3 +539,16 @@ psiProj as PCG with GAMG preconditioner (the pcorr settings), tolerance 1e-8 unc
 
 Iterations fall by a factor of 16 to 30 but the time does not: the multigrid levels are rebuilt at every solve because
 the mesh moves. Rejected.
+
+### Projection tolerance 1e-6 instead of 1e-8 (jobs 118734, 118735): small gain
+
+| | L2 1e-8 | L2 1e-6 | L4 1e-8 | L4 1e-6 |
+|---|---|---|---|---|
+| psiProj iterations per step | 215 | 157 | 461 | 308 |
+| Projection time per step (ms) | 6.8 | 5.2 | 18.7 | 12.9 |
+| Steps | 5543 | 5547 | 5875 | 5869 |
+| Wall (s) | 362 | 362 | 632 | 598 |
+| Largest div(phiInc) in the run | 9.6e-7 | 1.1e-4 | 5.6e-7 | 7.1e-5 |
+| Pitch 13-23 s: mean / h1 / h2 (deg) | +0.43 / 3.24 / 3.36 | +0.48 / 3.32 / 3.44 | +1.02 / 3.15 / 3.91 | +1.02 / 3.15 / 3.91 |
+
+Wall time: none on L2, -5 % on L4. The incident flux is 100 times less divergence-free. Not adopted.
