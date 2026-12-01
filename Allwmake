@@ -401,6 +401,8 @@ then
 else
     echo "WARNING: libfloaterMotion.so not found, skipping mooringStiffnessMatrix"
 fi
+# The same restraint for sixDoFRigidBodyMotion (waveFoam, waveIsoFoam)
+( cd src/mooringStiffnessMatrixSixDoF; wmake libso )
 
 ## UTILITIES
 # Pre-processing utilities
@@ -531,7 +533,8 @@ do
     [ -x "$WAVES_APPBIN/$b" ] || BUILD_FAILED="$BUILD_FAILED $b"
 done
 for l in libwaves2Foam.so libGrid2Grid.so libmoordyn_v1.so libmoordyn.so \
-         libmoorDynR1SixDoF.so libmoorDynR2SixDoF.so libmooringStiffnessMatrix.so
+         libmoorDynR1SixDoF.so libmoorDynR2SixDoF.so libmooringStiffnessMatrix.so \
+         libmooringStiffnessMatrixSixDoF.so
 do
     [ -f "$WAVES_LIBBIN/$l" ] || BUILD_FAILED="$BUILD_FAILED $l"
 done

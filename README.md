@@ -38,6 +38,7 @@ What FoamWaveTank adds to waves2Foam:
 | MoorDyn v1/v2 moorings for FloatStepper | `floaterMotionRestraint moorDynR1/moorDynR2` | Ch. 5 |
 | MoorDyn v1/v2 moorings for `sixDoFRigidBodyMotion` | `sixDoFRigidBodyMotionRestraint moorDynR1/moorDynR2` | Sec. 5.3 |
 | Linear 6x6 mooring stiffness matrix for FloatStepper, derived from a MoorDyn file, for comparison with potential-flow/BEM codes | `floaterMotionRestraint mooringStiffnessMatrix`, utility `moorDynStiffnessMatrix` | -- |
+| The same 6x6 matrix for `sixDoFRigidBodyMotion` (waveFoam, waveIsoFoam), same input file | `sixDoFRigidBodyMotionRestraint mooringStiffnessMatrix` | -- |
 | Installation with prerequisite and result checks | `./Allwmake` | Ch. 2 |
 
 ---
@@ -49,6 +50,7 @@ What FoamWaveTank adds to waves2Foam:
 | `src/waves2Foam/` | waves2Foam library, including the HOS (`externalWaveForcing/Grid2Grid*`) and current (`current/DepthvaryingCurrent`) theories |
 | `src/moorDynSixDoF/` | MoorDyn restraints for `sixDoFRigidBodyMotion` (`libmoorDynR1SixDoF`, `libmoorDynR2SixDoF`) |
 | `src/mooringStiffnessMatrix/` | linear 6x6 mooring restraint for FloatStepper (`libmooringStiffnessMatrix`) |
+| `src/mooringStiffnessMatrixSixDoF/` | the same restraint for `sixDoFRigidBodyMotion` (`libmooringStiffnessMatrixSixDoF`) |
 | `src/waves2Foam*/` | other waves2Foam libraries (processing, sampling, GABC) |
 | `applications/solvers/` | `waveFoam`, `waveIsoFoam`, and `floatStepperWaveIsoFoam/` (FloatStepper, git submodule, with MoorDyn) |
 | `applications/utilities/` | waves2Foam pre- and post-processing utilities (`setWaveField`, `setWaveParameters`, `relaxationZoneLayout`, `waveGaugesNProbes`, `moorDynStiffnessMatrix`, ...) |
