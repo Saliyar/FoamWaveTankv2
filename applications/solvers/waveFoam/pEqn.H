@@ -37,7 +37,11 @@
     (
         (
             mixture.surfaceTensionForce()
+#ifdef FLUXINATOR_GRAVITY
+          + gravityF
+#else
           - ghf*fvc::snGrad(rho)
+#endif
         )*rAUf*mesh.magSf()
     );
 

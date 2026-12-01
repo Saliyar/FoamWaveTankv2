@@ -199,6 +199,29 @@ echo "All prerequisites found."
 echo "====================================="
 echo ""
 
+## DISK SPACE: the clone with submodules and the build take about 400 MB.
+## Write a real test file, because a full user quota does not show in df.
+spaceCheck()
+{
+    dir=$1; need_mb=$2; f="$dir/.fwt_space_test.$$"
+    mkdir -p "$dir" 2>/dev/null
+    if dd if=/dev/zero of="$f" bs=1M count="$need_mb" status=none 2>/dev/null; then
+        rm -f "$f"; return 0
+    fi
+    rm -f "$f"
+    echo ""
+    echo "FATAL ERROR: less than $need_mb MB free for you in $dir"
+    echo "    (the disk or your disk quota is full: 'No space left on device')."
+    echo "    FoamWaveTank needs about 400 MB to build, plus room for the cases."
+    echo "    See what uses the space:   du -sh ~/* ~/.[!.]* 2>/dev/null | sort -h | tail"
+    echo "    Free space, or clone FoamWaveTankv2 to a disk with more space, then run ./Allwmake again."
+    echo ""
+    echo "EXITING: nothing was compiled."
+    exit 1
+}
+spaceCheck "$PWD" 600
+[ -n "$FOAM_USER_LIBBIN" ] && spaceCheck "$FOAM_USER_LIBBIN" 100
+
 ## Check if WAVES_DIR exists
 if [ ! -d "$WAVES_DIR" ]
 then
@@ -240,7 +263,34 @@ if [ -f ".gitmodules" ]; then
     echo "Syncing submodule configuration..."
     git submodule sync --recursive
     echo "Updating git submodules to latest remote..."
-    git submodule update --init --remote
+    git submodule update --init --remote \
+ || echo "WARNING: 'git submodule update' failed (see the git message above); checking the submodules..."
+fi
+
+## The submodules must be checked out completely. A run that stopped half-way
+## (disk full, network) can leave an empty folder: retry with --force once.
+submoduleOk()
+{
+    [ -f ThirdParty/Grid2Grid/CMakeLists.txt ] \
+ && [ -f applications/solvers/floatStepperWaveIsoFoam/Allwmake ]
+}
+if [ -f ".gitmodules" ] && ! submoduleOk
+then
+    echo "A submodule folder is empty or incomplete: checking it out again..."
+    git submodule update --init --force ThirdParty/Grid2Grid applications/solvers/floatStepperWaveIsoFoam
+fi
+if ! submoduleOk
+then
+    echo ""
+    echo "FATAL ERROR: the submodules are incomplete:"
+    [ -f ThirdParty/Grid2Grid/CMakeLists.txt ] || echo "    ThirdParty/Grid2Grid"
+    [ -f applications/solvers/floatStepperWaveIsoFoam/Allwmake ] || echo "    applications/solvers/floatStepperWaveIsoFoam"
+    echo "    Read the git messages above (no internet access? disk or quota full?)."
+    echo "    Make sure there is free disk space, then start from a fresh clone:"
+    echo "        cd .. && rm -rf $(basename "$PWD")"
+    echo "        git clone https://github.com/Saliyar/FoamWaveTankv2.git && cd FoamWaveTankv2 && ./Allwmake"
+    echo ""
+    exit 1
 fi
 
 ## COMPILE THIRD PARTY DEPENDENCIES
@@ -407,7 +457,21 @@ else
     ln -s -f optionsNonGABC $WAVES_PRE/setWaveField/Make/options
 fi
 
-( cd $WAVES_PRE && wmake all )
+# One utility at a time, so that one failure does not stop the others
+# (setWaveField, setWaveParameters, ... are needed by every case).
+# moorDynStiffnessMatrix needs the MoorDyn v2 headers from the FloatStepper build.
+for u in $WAVES_PRE/*/
+do
+    u=${u%/}
+    [ -d "$u/Make" ] || continue
+    if [ "$(basename $u)" = moorDynStiffnessMatrix ] \
+    && [ ! -d "applications/solvers/floatStepperWaveIsoFoam/ThirdParty/MoorDyn/submodules/MoorDyn.build/include/moordyn" ]
+    then
+        echo "WARNING: MoorDyn v2 headers not found, skipping moorDynStiffnessMatrix"
+        continue
+    fi
+    ( cd $u && wmake ) || echo "WARNING: $(basename $u) failed"
+done
 
 # Post-processing utilities - Post processing removed from compilation Jan. 2021
 # echo ""
