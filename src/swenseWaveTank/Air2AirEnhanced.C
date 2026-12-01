@@ -848,9 +848,14 @@ void Air2AirEnhanced::buildTables
 
     const label K = kept_.size();
 
-    // cos(m ax), sin(m ax) per x row; cos(n ay), sin(n ay) per y row
-    cxT_.assign(xd.size()*Mx_, 0.0);
-    sxT_.assign(xd.size()*Mx_, 0.0);
+    // cos(m ax), sin(m ax) per x row; cos(n ay), sin(n ay) per y row.
+    // Only the kept modes are read (flowTables), so the rows are filled up
+    // to the highest kept m; the entries above it are not set
+    int mTop = 0;
+    for (const auto& km : kept_) mTop = std::max(mTop, km.m + 1);
+
+    cxT_.resize(xd.size()*Mx_);
+    sxT_.resize(xd.size()*Mx_);
 
     // fastTables: cos(m ax), sin(m ax) by the angle-addition recurrence,
     // exact values every 16 modes (error a few 1e-15)
@@ -864,7 +869,7 @@ void Air2AirEnhanced::buildTables
         {
             const scalar c1 = std::cos(ax), s1 = std::sin(ax);
             scalar c = 1, s = 0;
-            for (int m = 0; m < Mx_; ++m)
+            for (int m = 0; m < mTop; ++m)
             {
                 if (m % anchor == 0)
                 {
@@ -880,7 +885,7 @@ void Air2AirEnhanced::buildTables
             continue;
         }
 
-        for (int m = 0; m < Mx_; ++m)
+        for (int m = 0; m < mTop; ++m)
         {
             cxT_[r*Mx_ + m] = std::cos(m*ax);
             sxT_[r*Mx_ + m] = std::sin(m*ax);
@@ -915,7 +920,7 @@ void Air2AirEnhanced::buildTables
         {
             const scalar E1 = std::exp(-k1*zd[r]);
             scalar E = 1;
-            for (int m = 0; m < Mx_; ++m)
+            for (int m = 0; m < mTop; ++m)
             {
                 if (m % anchor == 0)
                 {

@@ -609,3 +609,23 @@ Remaining extra on serial L4 (121 ms of 374): projection 37, wave model at the c
 fraction 15, momentum terms 11, pressure 7; flux correction and mesh motion equal to plain.
 
 **Kept one-pass set, settled motions on L2 (wX_L2_a2a, job 118879, 0-103 s, 2 cores).** Window 53-103 s, against finX_L2_a2a (same case without the speed keys): pitch mean +0.53 against +0.52°; pitch h1 2.45 against 2.44°; pitch h2 2.62 against 2.59°; surge 115.0 against 115.0 mm; heave 60.7 against 60.7 mm. Steps 24731 against 24869. Execution time 1459 against 1524 s (59.0 against 61.3 ms/step; this mesh is overhead-dominated at 2000 cells per core). The speed keys do not change the settled motions.
+
+## Round 6: reconstruction switch and table rebuild (1 Dec 2026)
+
+**Reconstruction switch.** fluxinator isoAdvectorTemplates.C:499 reconstructs at the end of advect(); in SWENSE the relaxation and reset then change both fractions and swenseGravityForce.H reconstructs both again, so the first reconstruction is only the start value of plicRDF's normal iteration. New: setter `skipAdvectReconstruct` on the fluxinator isoAdvector (branch allin-quick of the fluxinator worktree `fluxinator_allin`, default off), passed through waveIsoAdvectorInterface.H / waveIsoAdvectorFluxinatorVoF.C / waveIsoAdvector.H, called by SWENSE only with controlDict `swenseSkipAdvectReconstruct true` (default off). With the key the forced reconstructions run after every alpha update. The modified fluxinator libraries are built into build/libs/<name> (build_swense_fx.sh); the installed ones are untouched.
+
+**Table rebuild (incident_movePoints, 10.7 ms on serial L4), measured with temporary timers (st1_L4, job 121079).** 14532 of 18150 cells move every step, so "moved points only" can save at most 20 %. Split: Air2Air x trig tables 4.6, distinct rows air 2.5, distinct rows eta 1.6, y/z tables 1.0, point list 0.8 ms. The trig tables were filled for all Mx = 64 modes while only the K = 8 kept modes are read (Air2AirEnhanced.C flowTables). Now filled up to the highest kept m with the same recurrence (no key; read values unchanged).
+
+**Results (kept one-pass set as base, 0-23 s).**
+
+| Case | job | steps | ms/step | note |
+|---|---|---|---|---|
+| w1_L4 serial (base, build sq) | 118857 | 5905 | 370.3 | |
+| sr0_1_L4 serial, switch off (build sr) | 121071 | 5905 | 372.7 | check lines identical to base |
+| su0_1_L4 serial, switch off, short tables (build su) | 121081 | (running at 22.8 s) | 362.6 | check lines identical to base |
+| sr1_L4 serial, switch on | 121072 | 5844 | 350.7 | advect 31.3 -> 8.0 ms |
+| su1_L4 serial, switch on, short tables | 121082 | 5844 | 349.7 | movePoints 10.6 -> 7.1 ms; identical to sr1_L4 |
+| sr_L4_a2a 8 cores, switch on | 121073 | 5870 (5899) | 83.4 (87.0) | pitch +1.02/3.14/3.88 (base +1.01/3.16/3.92) |
+| sr_L2_a2a 2 cores, switch on | 121074 | 5499 (5599) | 56.9 (60.5) | pitch 13-23 s +0.68/3.30/3.72 (base +0.55/3.37/3.52), short window |
+
+Serial L4 against plain (253 ms): 1.38x (was 1.48x, originally 2.12x). Gates with the final kept set (no extrapolation) plus the switch, build sr: Day 4 wave-only 2101 steps all zero (121075), tutorial 8814 steps all zero (121076).

@@ -17,10 +17,22 @@
 // Uc + UInc of the current level for the two forced reconstructions only, and restored afterwards.
 const bool geoReconSync = runTime.controlDict().lookupOrDefault<bool>("geoReconSync", false);
 const bool geoExactLog = runTime.controlDict().lookupOrDefault<bool>("geoExactLog", false);
+// swenseSkipAdvectReconstruct (controlDict, default off): the reconstruction at the end of advect() is left out
+// for both fractions (isoAdvectorTemplates.C of fluxinatorVoF). It is of the fractions before the relaxation and
+// the reset and is overwritten by the two forced reconstructions below; its only other effect is that plicRDF
+// starts its normal iteration from it. With the switch the forced reconstructions start from those of the
+// previous step and run after every alpha update (every outer corrector).
+const bool swenseSkipAdvRecon =
+    useGravityModel && runTime.controlDict().lookupOrDefault<bool>("swenseSkipAdvectReconstruct", false);
+if (swenseSkipAdvRecon && pimple.firstIter())
+{
+    advector.skipAdvectReconstruct(true);
+    advectorI.skipAdvectReconstruct(true);
+}
 if
 (
     useGravityModel
- && (pimple.firstIter() || (mesh.dynamic() && moveMeshOuterCorrectors))
+ && (swenseSkipAdvRecon || pimple.firstIter() || (mesh.dynamic() && moveMeshOuterCorrectors))
 )
 {
     scalar dUpre = -1, dNpre = -1, dCpre = -1;

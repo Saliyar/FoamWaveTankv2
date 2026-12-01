@@ -78,6 +78,11 @@ public:
         advector_.surf().reconstruct(forceUpdate);
     }
 
+    void skipAdvectReconstruct(bool skip) override
+    {
+        advector_.skipAdvectReconstruct(skip);
+    }
+
     void mapAlphaField() override
     {
         advector_.surf().mapAlphaField();

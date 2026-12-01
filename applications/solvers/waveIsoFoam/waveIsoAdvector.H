@@ -121,6 +121,16 @@ public:
           : stock_->getRhoPhi(rho1, rho2);
     }
 
+    //- Leave out the reconstruction at the end of advect() of the
+    //  fluxinatorVoF advector (waveIsoFoamSWENSE, swenseSkipAdvectReconstruct)
+    void skipAdvectReconstruct(bool skip)
+    {
+        if (fluxinator_)
+        {
+            fluxinator_->skipAdvectReconstruct(skip);
+        }
+    }
+
     //- For advector.surf().reconstruct() and advector.surf().mapAlphaField()
     waveIsoAdvector& surf() noexcept
     {

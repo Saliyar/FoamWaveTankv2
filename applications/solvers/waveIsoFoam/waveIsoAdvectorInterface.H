@@ -56,6 +56,10 @@ public:
 
     virtual void reconstruct(bool forceUpdate) = 0;
 
+    //- Leave out the reconstruction at the end of advect() (off unless
+    //  called; waveIsoFoamSWENSE, which reconstructs after its alpha updates)
+    virtual void skipAdvectReconstruct(bool) {}
+
     virtual void mapAlphaField() = 0;
 
     //- The interface reconstruction (an IOdictionary named
