@@ -30,6 +30,12 @@ const wordList swTn
 });
 scalarList swT(swTn.size(), 0.0);
 clockValue swT0(clockValue::now());
+
+// Solver-cost keys (controlDict, default off): see swensePcEqn.H and swenseIncidentStep.H
+const bool swensePcSolverPlain = runTime.controlDict().lookupOrDefault<bool>("swensePcSolverPlain", false);
+const bool swensePsiExtrapolate = runTime.controlDict().lookupOrDefault<bool>("swensePsiExtrapolate", false);
+scalarField psiPrev;
+scalar psiPrevDt = -1;
 #define SWT(i) if (swTimeLog) { const clockValue swT1(clockValue::now()); swT[i] += double(swT1 - swT0); swT0 = swT1; }
 #define SWTPRINT \
     if (swTimeLog) \

@@ -62,7 +62,15 @@
             pcEqn.setReference(pcRefCell, getRefCellValue(pc, pcRefCell));
         }
 
-        if
+        // swensePcSolverPlain (controlDict, default off): solver settings chosen as waveIsoFoam pEqn.H does, pcFinal for
+        // the last solve of the step only and pc for the others. Off: pcFinal after the first and the last corrector,
+        // and fvMatrix::solve() for the rest, which with one outer corrector is pcFinal as well (every solve of the
+        // step runs to the final tolerance).
+        if (swensePcSolverPlain)
+        {
+            pcEqn.solve(mesh.solverDict(pc.select(pimple.finalInnerIter())));
+        }
+        else if
         (
             (pimple.corrPISO() == 1 || pimple.corrPISO() == pimple.nCorrPISO())
          && pimple.finalNonOrthogonalIter()

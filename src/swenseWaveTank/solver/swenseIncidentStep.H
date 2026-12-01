@@ -28,6 +28,25 @@
     // divergence zero. Solver settings: psiProj in fvSolution.
     label psiIters = 0;
 
+    // psiProjFirst (fvSolution, optional): solver settings of the passes before the last one; absent: psiProj for all.
+    const bool psiFirstDict = mesh.solution().subDict("solvers").found("psiProjFirst");
+
+    // swensePsiExtrapolate (controlDict, default off): start value of psi extrapolated in time from the last two
+    // solutions, psi + (dt/dt0)(psi - psi0). Only the start of the iteration changes; the converged psi is the same
+    // to the solver tolerance.
+    #ifdef SWT
+    if (swensePsiExtrapolate)
+    {
+        const scalarField psiNow(psiProj.primitiveField());
+        if (psiPrev.size() == psiNow.size() && psiPrevDt > 0)
+        {
+            psiProj.primitiveFieldRef() += (runTime.deltaTValue()/psiPrevDt)*(psiNow - psiPrev);
+            psiProj.correctBoundaryConditions();
+        }
+        psiPrev = psiNow;
+    }
+    #endif
+
     for (label nonOrth = 0; nonOrth <= pimple.nNonOrthCorr(); ++nonOrth)
     {
         fvScalarMatrix psiEqn
@@ -35,7 +54,10 @@
             fvm::laplacian(rRhoIf, psiProj) == fvc::div(phiRaw)
         );
 
-        psiIters += psiEqn.solve(mesh.solverDict("psiProj")).nIterations();
+        psiIters += psiEqn.solve
+        (
+            mesh.solverDict((psiFirstDict && nonOrth < pimple.nNonOrthCorr()) ? "psiProjFirst" : "psiProj")
+        ).nIterations();
 
         if (nonOrth == pimple.nNonOrthCorr())
         {
@@ -59,6 +81,7 @@
 
     phiIRel = phiInc - meshPhi;
 #ifdef SWT
+    if (swensePsiExtrapolate) { psiPrevDt = runTime.deltaTValue(); }
     SWT(12)
 #endif
 
