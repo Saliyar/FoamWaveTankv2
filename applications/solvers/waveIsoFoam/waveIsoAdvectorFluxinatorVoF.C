@@ -33,6 +33,28 @@ namespace Foam
 namespace
 {
 
+// isoAdvector::skipAdvectReconstruct exists only in a fluxinator that has
+// the setter; with another fluxinator the request is an error, and nothing
+// changes unless it is asked for
+template<class Advector>
+auto setSkip(Advector& a, bool skip, int)
+ -> decltype(a.skipAdvectReconstruct(skip), void())
+{
+    a.skipAdvectReconstruct(skip);
+}
+
+template<class Advector>
+void setSkip(Advector&, bool skip, long)
+{
+    if (skip)
+    {
+        FatalErrorInFunction
+            << "This fluxinator has no isoAdvector::skipAdvectReconstruct;"
+            << " remove swenseSkipAdvectReconstruct or build with a"
+            << " fluxinator that has it" << exit(FatalError);
+    }
+}
+
 class fluxinatorVoFAdvector
 :
     public waveIsoAdvectorInterface
@@ -80,7 +102,7 @@ public:
 
     void skipAdvectReconstruct(bool skip) override
     {
-        advector_.skipAdvectReconstruct(skip);
+        setSkip(advector_, skip, 0);
     }
 
     void mapAlphaField() override
