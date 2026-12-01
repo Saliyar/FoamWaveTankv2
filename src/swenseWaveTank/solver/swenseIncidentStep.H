@@ -47,7 +47,12 @@
     }
     #endif
 
-    for (label nonOrth = 0; nonOrth <= pimple.nNonOrthCorr(); ++nonOrth)
+    // psiProjNonOrthCorr (fvSolution PIMPLE, default: nNonOrthogonalCorrectors): number of extra projection passes.
+    // 0: one solve per step; the non-orthogonal part of the flux is then taken from the start value of psi (the
+    // last solution, or its time extrapolation), as a PISO corrector does for the pressure.
+    const label psiNonOrth = pimple.dict().lookupOrDefault<label>("psiProjNonOrthCorr", pimple.nNonOrthCorr());
+
+    for (label nonOrth = 0; nonOrth <= psiNonOrth; ++nonOrth)
     {
         fvScalarMatrix psiEqn
         (
@@ -56,10 +61,10 @@
 
         psiIters += psiEqn.solve
         (
-            mesh.solverDict((psiFirstDict && nonOrth < pimple.nNonOrthCorr()) ? "psiProjFirst" : "psiProj")
+            mesh.solverDict((psiFirstDict && nonOrth < psiNonOrth) ? "psiProjFirst" : "psiProj")
         ).nIterations();
 
-        if (nonOrth == pimple.nNonOrthCorr())
+        if (nonOrth == psiNonOrth)
         {
             // Flux correction (1/rhoI_f) snGrad(psi) |Sf|
             const surfaceScalarField dPhiI("dPhiI", psiEqn.flux());

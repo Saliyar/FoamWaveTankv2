@@ -552,3 +552,38 @@ the mesh moves. Rejected.
 | Pitch 13-23 s: mean / h1 / h2 (deg) | +0.43 / 3.24 / 3.36 | +0.48 / 3.32 / 3.44 | +1.02 / 3.15 / 3.91 | +1.02 / 3.15 / 3.91 |
 
 Wall time: none on L2, -5 % on L4. The incident flux is 100 times less divergence-free. Not adopted.
+
+### The L2/L4 parallel runs are too small to measure general cost; serial L4 profile
+
+L2 has 4068 cells on 2 cores and L4 18150 cells on 8 cores: about 2000 cells per core, so per-call overheads and message
+passing hide the cell work. Serial L4 (18150 cells on one core), ms per step:
+
+| Configuration | Projection | Pressure | Flux correction | Total | Ratio to plain |
+|---|---|---|---|---|---|
+| reference (tm1_L4_a2a, 118778) | 115 | 130 | 97 | 535 | 2.12 |
+| s3: swensePcSolverPlain + psiProjFirst 1e-6 + swensePsiExtrapolate (s31_L4_a2a, 118779) | 90 | 89 | 95 | 470 | 1.86 |
+| u1: s3 + fvSolution pcCorr entry = plain "pcorr.*" (118791, to 10.5 s) | 90 | 92 | 50 | 427 | 1.69 |
+| u2: u1 + psiProj, psiProjFirst as PCG with GAMG preconditioner (118792) | 57 | 91 | 50 | 398 | 1.57 |
+| u3: u2 + pc, pcFinal as PCG with GAMG preconditioner (118793) | 56 | 93 | 53 | 402 | 1.59 |
+| plain (tp1_L4, 118780) | 0 | 83 | 52 | 253 | 1 |
+| plain, p_rgh as PCG with GAMG preconditioner (gd1_L4, 118794, to 10.5 s) | 0 | 86 | 52 | 270 | |
+
+Causes found (file:line as of 9c756ba):
+- swensePcEqn.H:64-75: `pcEqn.solve()` without a dictionary takes pcFinal whenever the outer corrector is the last one;
+  with nOuterCorrectors 1 every one of the six pressure solves of a step ran to the final tolerance (311 iterations per
+  step on L2 against 170 in plain). Key swensePcSolverPlain selects as waveIsoFoam pEqn.H.
+- swenseCorrectPhi.H: without an fvSolution entry matching pcCorr the flux correction uses the pc settings (DIC, 1e-6/1e-7)
+  where plain uses "pcorr.*" (GAMG-preconditioned, 1e-5). With the entry the cost equals plain.
+- swenseIncidentStep.H: both projection passes ran to the psiProj tolerance.
+
+Rejected: cached GAMG agglomeration (cacheAgglomeration yes, updateInterval 1000000) on the parallel runs, no gain in
+either code (ga/gc/gb/gd, jobs 118760-118769); GAMG preconditioner for pc; projection in one pass with extrapolated
+start (psiProjNonOrthCorr 0, u4_L4 118820): diverged at 1.8 s.
+
+Exactness gates with swensePcSolverPlain, swensePsiExtrapolate, psiProj GAMG-PCG (and psiProjFirst, psiProjNonOrthCorr 0
+on the Day 4 case), build sq: Day 4 wave-only 2101 steps and tutorial 8814 steps, max|Uc| = max|pc| =
+max|alpha1 - alphaI| = 0 (jobs 118821, 118822).
+
+Remaining extra on serial L4 with u2 (145 ms of 398): projection 57, wave model at the cells 30, gravity force 28
+(two forced reconstructions on top of the two at the end of the advections), second volume fraction 15, momentum
+terms 11, pressure 8.
