@@ -451,3 +451,33 @@ L2 (2 cores), per 10 s window: pitch mean, h1, h2 (°); surge h1; heave h1 (mm).
 L4 final to 83 s (job 118382, 8 cores, 22689 steps): pitch h1 3.13, 3.32, 3.29, 3.16, 3.16, 3.15, 3.07°; mean +1.02 → +0.72 to +0.84°; h2 3.89 → 3.1 to 3.5°; surge 119-120 mm; heave 60.6 mm. It is on the high response and slowly coming down. Plain L4 to 83 s: job 118386, running.
 
 Experiment: +0.37°, 3.17°, 1.62°; surge 109.1 mm; heave 54.7 mm.
+
+## L4 settled comparison (0-83 s, 8 cores, output every 10 s)
+
+| window | final (job 118382): pitch mean, h1, h2; surge; heave | plain geometric (job 118386) |
+|---|---|---|
+| 13-23 s | +1.02, 3.13, 3.89; 119.1; 60.4 | +1.04, 4.17, 4.12; 124.1; 59.2 |
+| 23-33 s | +0.94, 3.32, 3.99; 120.6; 60.5 | +1.30, 3.95, 5.41; 124.6; 58.9 |
+| 33-43 s | +0.89, 3.29, 3.81; 120.7; 60.5 | +1.10, 3.87, 4.96; 125.6; 59.3 |
+| 43-53 s | +0.81, 3.16, 3.55; 120.0; 60.6 | +1.03, 3.93, 4.37; 126.4; 59.5 |
+| 53-63 s | +0.80, 3.16, 3.40; 119.7; 60.7 | +1.11, 4.06, 3.50; 127.4; 59.6 |
+| 63-73 s | +0.72, 3.15, 3.09; 118.9; 60.7 | +1.12, 3.98, 3.31; 127.5; 59.5 |
+| 73-83 s | +0.84, 3.07, 3.49; 119.9; 60.6 | +1.07, 3.85, 2.97; 127.3; 59.4 |
+| steps / wall | 22689 / 2297 s | 19414 / 1147 s |
+
+- Both codes are on the high pitch response on L4. From 53 s on: SWENSE pitch h1 3.07-3.16° against plain 3.85-4.06° (−21 %); surge 119-120 against 127.4 mm (−6 %); heave 60.6 against 59.5 mm (+2 %); pitch mean +0.7 to +0.8 against +1.1°; pitch h2 3.1-3.5 against 3.0-3.5°.
+- Against the experiment (3.17°, 109.1 mm, 54.7 mm, +0.37°, 1.62°): SWENSE L4 pitch h1 −1 to −3 %, surge +10 %; plain L4 pitch h1 +21 to +28 %, surge +17 %.
+- Steps 0-83 s: 1.17× plain. Wall time 2.0× plain.
+
+## Where round 4 ends
+
+| target (L2 moored, Air2Air, blend on, zone active) | result |
+|---|---|
+| EXACT | met: Day 4 wave-only 2101 steps and tutorial 8814 steps, all three maxima exactly 0 |
+| AIR ≤ 2.04 m/s | met: 1.06 m/s (plain 1.70) |
+| COST ≤ 0.21 core-h (0-23 s) | met against the brief's number: 0.204. Steps 1.21× plain over 0-23 s, 1.04× over 23-43 s, 1.15× over 0-103 s. Per step SWENSE costs 1.6-1.8× plain; the linear solvers are not the reason (flux-correction test) |
+| WAVE | trough met (−1.5 mm); incident at x = −2 +0.1 %; box gauge −1.4 % (line 1 %; plain L4 −1.3 %) |
+| MOTIONS, same mesh, settled | met on L2: within 3 % of plain geometric in surge, heave, pitch mean and h1, 8 % in h2 |
+| MOTIONS against plain L4 | not met and not meetable together with the experiment: plain L4 pitch h1 is 21-28 % above the experiment, SWENSE L4 within 3 % of it |
+
+Not done: where the per-step time goes (profile); why L4 takes the high pitch response and L1-L3 the low one in SWENSE; the box-gauge reading.
