@@ -587,3 +587,23 @@ max|alpha1 - alphaI| = 0 (jobs 118821, 118822).
 Remaining extra on serial L4 with u2 (145 ms of 398): projection 57, wave model at the cells 30, gravity force 28
 (two forced reconstructions on top of the two at the end of the advections), second volume fraction 15, momentum
 terms 11, pressure 8.
+
+### Kept solver set and full-length checks
+
+Kept set (all default off / case entries): controlDict `swensePcSolverPlain true`; fvSolution `pcCorr` entry equal to plain's
+"pcorr.*"; `psiProj` as PCG with GAMG preconditioner (tolerance 1e-8); PIMPLE `psiProjNonOrthCorr 0` (one projection pass,
+the non-orthogonal part from the last solution). swensePsiExtrapolate is NOT used: with one pass it diverged (u4_L4);
+one pass without it is stable over 23 s on all three runs below, with max div(phiInc) 1.1e-6 to 1.8e-6 (two passes: 1.7e-6).
+
+| 0-23 s, ms per step | reference | kept set | plain | ratio before | ratio now |
+|---|---|---|---|---|---|
+| L4 serial, 18150 cells/core (w1_L4 118857) | 535.4 | 373.9 | 252.8 | 2.12 | 1.48 |
+| L4 on 8 cores (w_L4_a2a 118856) | 107.6 | 90.2 | 65.1 | 1.65 | 1.39 |
+| L2 on 2 cores (w_L2_a2a 118855) | 65.3 | 61.6 | 44.3 | 1.47 | 1.39 |
+
+Steps: L4 5899 (5875), L2 5599 (5543). Pitch 13-23 s, mean / h1 / h2: L4 +1.01 / 3.16 / 3.92 (reference +1.02 / 3.15 /
+3.91); L2 +0.55 / 3.37 / 3.52 (reference +0.43 / 3.24 / 3.36; short window, settled run wX_L2_a2a 118879 to 103 s).
+Largest |Uc| of the run: L4 3.76 (3.62), L2 6.17 (5.95).
+
+Remaining extra on serial L4 (121 ms of 374): projection 37, wave model at the cells 30, gravity force 28, second volume
+fraction 15, momentum terms 11, pressure 7; flux correction and mesh motion equal to plain.
