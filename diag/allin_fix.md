@@ -629,3 +629,37 @@ fraction 15, momentum terms 11, pressure 7; flux correction and mesh motion equa
 | sr_L2_a2a 2 cores, switch on | 121074 | 5499 (5599) | 56.9 (60.5) | pitch 13-23 s +0.68/3.30/3.72 (base +0.55/3.37/3.52), short window |
 
 Serial L4 against plain (253 ms): 1.38x (was 1.48x, originally 2.12x). Gates with the final kept set (no extrapolation) plus the switch, build sr: Day 4 wave-only 2101 steps all zero (121075), tutorial 8814 steps all zero (121076).
+
+## Round 7: projection settings, sub-timers, level comparison (1-2 Dec 2026)
+
+**Sub-timers (temporary build sv, sv1_L4 job 121565, serial L4, ms/step).** Projection: assembly 0.9, linear solve 34.9 (8.2 GAMG-PCG iterations), flux + UInc correction 2.0. Gravity force: reconstruct alpha1 15.8, reconstruct alphaI 9.5, two geometric models + force 5.2, sync/check 1.0. The alpha1 reconstruction is work plain also does (in its advect); the real extra is about 12 ms.
+
+**Projection settings, serial L4, 0-23 s (base su1_L4 349.7 ms/step, projection 37.6 ms, 8.19 iterations).** No gain from any:
+
+| Case | job | setting | ms/step | projection ms | iterations | pitch h1 |
+|---|---|---|---|---|---|---|
+| pu1_L4 | 121567 | laplacian(rRhoIf,psiProj) uncorrected | 348.4 | 37.1 | 8.23 | 3.13 |
+| pux1_L4 | 121568 | uncorrected + swensePsiExtrapolate | 347.5 | 36.7 | 8.14 | 3.14 |
+| pc1_L4 | 121569 | cacheAgglomeration yes, updateInterval 10 | 346.6 | 37.9 | 8.22 | 3.15 |
+
+Uncorrected + extrapolation is stable (corrected one-pass + extrapolation diverged at 1.8 s), but the iteration count does not drop: each solve goes from residual about 0.3 to 1e-8 at about one decade per iteration, whatever the start value. Not adopted.
+
+**Settled L2 with the reconstruction switch (suX_L2_a2a, job 121562, 53-103 s).** Pitch mean +0.51, h1 2.44, h2 2.58; surge 115.0; heave 60.8 mm (wX_L2_a2a without the switch: +0.53, 2.45, 2.62, 115.0, 60.7). Steps 24799, execution 1323 s (wX 1459 s).
+
+**Meshes (measured from polyMesh points).** Cells beside the box are 8.2 x 8.3 mm on every level L0-L4; only the free-surface band away from the box changes (L1 65.8, L2 32.9, L3 16.5, L4 8.2 mm in z). Plain L4 is therefore the target for SWENSE on a coarse level.
+
+**Level comparison, first harmonic over the last 25 periods (plX_L4 runs to 83 s, the others to 103 s).**
+
+| Run | job | pitch mean / h1 / h2 [deg] | surge [mm] | heave [mm] | core-h |
+|---|---|---|---|---|---|
+| experiment | | +0.37 / 3.17 / 1.62 | 109.1 | 54.7 | |
+| plain L4 (0-83 s, 8 cores) | 118386 | +1.08 / 3.92 / 3.81 | 126.9 | 59.5 | 2.42 |
+| SWENSE L4, before speed keys (0-83 s) | 118382 | +0.81 / 3.16 / 3.46 | 119.8 | 60.6 | 4.96 |
+| plain L2 (0-103 s, 2 cores) | 118381 | +0.51 / 2.39 / 2.85 | 116.8 | 58.8 | 0.46 |
+| SWENSE L2, current set | 121562 | +0.51 / 2.44 / 2.58 | 115.0 | 60.8 | 0.73 |
+| plain L1 (0-103 s, 2 cores) | 121592 | +0.45 / 2.58 / 3.64 | 109.7 | 57.0 | 0.49 |
+| SWENSE L1, current set | 121593 | +0.56 / 2.46 / 2.42 | 116.6 | 60.8 | 0.60 |
+
+SWENSE L1 and L2 give the same motions (pitch 2.45, surge 115-117, heave 60.8); against plain L4 heave agrees, surge is 8-9 % low and pitch h1 is 37 % low. SWENSE L1 costs 1.22x plain L1 (20 % fewer steps), SWENSE L2 1.6x plain L2.
+
+**Wave gauges on L1.** Crest/trough [mm] over 30-70 s (Stokes II +73/-47): SWENSE L1 reads +101/-64 at x = -2, -1.5, -1 (66 mm cells) and +72/-47 at x = -0.5, -0.25 (refined region); SWENSE L2 and L4 read +73/-47 at all of them. The reading jumps where the cell size changes, so the x = -1 gauge is not usable on L1 (surfaceElevation, cellPointFace along a face set); not confirmed by direct column integration. Plain at x = -0.5: L1 +62/-59, L2 +67/-62, L4 +89/-45. Figures: FoamWaveTank_AR1_runs/fp/allin/fig_L2_cmp.py <swense case> <plain case> [gauge x].
