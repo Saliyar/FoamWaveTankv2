@@ -607,3 +607,5 @@ Largest |Uc| of the run: L4 3.76 (3.62), L2 6.17 (5.95).
 
 Remaining extra on serial L4 (121 ms of 374): projection 37, wave model at the cells 30, gravity force 28, second volume
 fraction 15, momentum terms 11, pressure 7; flux correction and mesh motion equal to plain.
+
+**Kept one-pass set, settled motions on L2 (wX_L2_a2a, job 118879, 0-103 s, 2 cores).** Window 53-103 s, against finX_L2_a2a (same case without the speed keys): pitch mean +0.53 against +0.52°; pitch h1 2.45 against 2.44°; pitch h2 2.62 against 2.59°; surge 115.0 against 115.0 mm; heave 60.7 against 60.7 mm. Steps 24731 against 24869. Execution time 1459 against 1524 s (59.0 against 61.3 ms/step; this mesh is overhead-dominated at 2000 cells per core). The speed keys do not change the settled motions.
