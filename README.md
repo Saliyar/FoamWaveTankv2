@@ -96,6 +96,37 @@ The build ends with `COMPILATION DONE` and the folders of the solvers and librar
 (`$FOAM_USER_APPBIN`, `$FOAM_USER_LIBBIN`), or with `COMPILATION FAILED` and the parts that did not build.
 The openfoam.org versions of OpenFOAM are not supported.
 
+## Optional: gravity models of fluxinator
+
+The solvers `waveIsoFoam`, `waveIsoFoamSWENSE`, `floatStepper` and `floatStepperWaveIsoFoam` can use the
+gravity models of [fluxinator](https://github.com/isoAdvector/fluxinator). This is optional: without it the
+solvers are built and behave as before.
+
+```bash
+git clone https://github.com/Saliyar/fluxinator.git -b skip-advect-reconstruct
+cd fluxinator && ./Allwmake && cd ..
+export FLUXINATOR_DIR=$PWD/fluxinator        # before ./Allwmake of FoamWaveTankv2
+```
+
+A case selects the model in `system/fvSchemes`:
+
+```
+interfaceForces
+{
+    gravity
+    {
+        model       geometric;    // or basic
+    }
+}
+```
+
+Without this entry the standard gravity term is used. The `geometric` model allows much larger time steps
+but changes the body motions (see `diag/gravity_test.md`), so compare it with the standard term on your case.
+
+The branch `skip-advect-reconstruct` is fluxinator plus one switch that the key
+`swenseSkipAdvectReconstruct true` in `system/controlDict` of a SWENSE case needs (a few percent faster,
+same results). With the original fluxinator everything else works; only that key stops with a message.
+
 ## Updating
 
 ```bash
