@@ -565,6 +565,22 @@ Training Day 3 moored box, 0–23 s, serial, amplitudes of the last two periods 
 - The trial step constructs its advector every time step; that overhead is not measured.
 - Runs: `FoamWaveTank_AR1_runs/fp/allin/master_check/{fs_*,hs_*,hsp_*,wi_*}`, job ids in `jobs.txt` there.
 
+60 s runs of the same `floatStepper` case (hook built, run on one node, serial), harmonics over 30.1–60 s (15 periods),
+experiment over its own window:
+
+| | Steps | Solver time | Pitch mean | Pitch h1 | Pitch h2 | Surge h1 | Heave h1 |
+|---|---|---|---|---|---|---|---|
+| Experiment BOX3 | | | +0.37° | 3.17° | 1.62° | 109.1 mm | 54.7 mm |
+| standard (`fs60_ref`) | 28 606 | 2329 s | +0.47° | 2.39° | 2.56° | 114.9 mm | 57.2 mm |
+| `geometric` (`fs60_geo`) | 4 441 | 626 s | +0.77° | 4.21° | 4.44° | 127.6 mm | 57.5 mm |
+
+- `geometric` is 3.7 times cheaper (6.4 times fewer steps) and gives the same heave.
+- Pitch h1: standard is 25 % below the experiment, `geometric` 33 % above. Pitch h2 and surge are further from the
+  experiment with `geometric` (h2 +174 % against +58 %, surge +17 % against +5 %).
+- The `geometric` values are close to plain `waveIsoFoam` geometric on the AR1 L4 mesh (3.92°, 3.81°, 126.9 mm,
+  59.5 mm), so on this case the model gives about the same answer in both body solvers.
+- Script: `master_check/fs_settled.py`.
+
 ## Files
 
 - **Runs, builds and scripts:** `/gpfs/hpc-home/projects/dtu_00075/people/sitali/FoamWaveTank_AR1_runs/speed/gravity/`:
