@@ -536,6 +536,35 @@ For comparison, SWENSE basic vs plain geometric: surge +2.3 %, heave −1.5 %, p
 Geometric narrows the existing gap between SWENSE basic and plain geometric (pitch +33 → +24 %, tension +18 → +13 %),
 but does not close it.
 
+## FloatStepper solvers (2 Dec 2026)
+
+`floatStepper` and `floatStepperWaveIsoFoam` have the same hook (FloatStepper fork `ff91dc1`). It is compiled only when
+`FLUXINATOR_DIR` is set and FloatStepper is built as the submodule of FoamWaveTankv2, because it reuses the advector
+wrapper of `waveIsoFoam`. The case switches it on with the same `interfaceForces { gravity { model ...; } }` entry in
+`fvSchemes`. Both the real step and the zero-acceleration trial step use the model; the trial step has its own
+advector and gravity model.
+
+Training Day 3 moored box, 0–23 s, serial, amplitudes of the last two periods (not settled values):
+
+| Solver | Gravity | Steps | Solver time | Surge | Heave | Pitch |
+|---|---|---|---|---|---|---|
+| `floatStepper`, master binary | standard | 10 467 | 1009 s | 0.118 m | 0.058 m | 5.02° |
+| `floatStepper`, hook built, no entry | standard | 10 467 | — | identical log (0 of 52 336 lines differ) | | |
+| `floatStepper` | `basic` | 10 474 | 1029 s | 0.118 m | 0.058 m | 5.06° |
+| `floatStepper` | `geometric` | 1 575 | 342 s | 0.130 m | 0.058 m | 7.49° |
+| `floatStepperWaveIsoFoam` (HOS), master binary | standard | 10 287 | 1222 s | 0.1185 m | 0.055 m | 5.40° |
+| `floatStepperWaveIsoFoam`, hook built | `basic` | 10 251 | 1251 s | 0.1185 m | 0.0552 m | 5.37° |
+| `floatStepperWaveIsoFoam` | `geometric` | 4 663 | 716 s | 0.1237 m | 0.0565 m | 4.28° |
+| `waveIsoFoam` (same box, sixDoF) | standard | 10 765 | 547 s | 0.121 m | 0.058 m | 4.73° |
+| `waveIsoFoam` | `geometric` | 1 713 | 264 s | 0.134 m | 0.057 m | 8.40° |
+
+- Hook built without the entry: `floatStepperWaveIsoFoam` against the master binary on the same node from identical
+  initial fields gives 0 differing log lines of 27 433 (403 steps).
+- `geometric` in `floatStepper` moves the result the same way as in `waveIsoFoam` on this case (steps ÷6.5, surge
+  +10 %, pitch up by 50–80 %). Which pitch is closer to the experiment is not decided by 23 s runs.
+- The trial step constructs its advector every time step; that overhead is not measured.
+- Runs: `FoamWaveTank_AR1_runs/fp/allin/master_check/{fs_*,hs_*,hsp_*,wi_*}`, job ids in `jobs.txt` there.
+
 ## Files
 
 - **Runs, builds and scripts:** `/gpfs/hpc-home/projects/dtu_00075/people/sitali/FoamWaveTank_AR1_runs/speed/gravity/`:
