@@ -4,7 +4,15 @@
 if (runTime.controlDict().lookupOrDefault<bool>("pgLog", false))
 {
     const volVectorField PGA(-fvc::reconstruct(fvc::snGrad(pc)*mesh.magSf())/rho);
-    const volVectorField PGB(fvc::reconstruct(gravityFc*mesh.magSf())/rho);
+    // Built without fluxinator: the standard gravity term and gh_f
+#ifdef FLUXINATOR_GRAVITY
+    const surfaceScalarField& pgGravF = gravityFc;
+    const surfaceScalarField& pgGhfInc = ghfInc;
+#else
+    const surfaceScalarField pgGravF("pgGravF", -ghf*fvc::snGrad(Drho));
+    const surfaceScalarField& pgGhfInc = ghf;
+#endif
+    const volVectorField PGB(fvc::reconstruct(pgGravF*mesh.magSf())/rho);
     const volVectorField PGX((-fvc::reconstruct(faceLim) - incTerm)/rho);
     const volVectorField PGU(Uc + incident.UInc());
     // PGA = aP, PGB = aG (m/s2, cell values), PGU = velocity logged, PGX = extra acceleration (SWENSE: face + incident terms)
@@ -111,7 +119,7 @@ if (runTime.controlDict().lookupOrDefault<bool>("pgLog", false))
         const volVectorField aHyd(-fvc::reconstruct(pgW*(faceG - pgGdyn - pgGbl))/rho);
         const volVectorField aInc(-incTerm/rho);
         // incident part of the gravity term, ghfInc snGrad(rhoI); the real-surface part is aG minus this
-        const volVectorField aGI(fvc::reconstruct(ghfInc*fvc::snGrad(rhoI)*mesh.magSf())/rho);
+        const volVectorField aGI(fvc::reconstruct(pgGhfInc*fvc::snGrad(rhoI)*mesh.magSf())/rho);
         scalarList sp(36, Zero);
         scalarList sq(6, Zero);
         forAll(alpha1, c)

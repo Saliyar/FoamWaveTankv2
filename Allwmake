@@ -316,6 +316,69 @@ if [ $? -ne 0 ]; then
     exit 1
 fi
 
+## FLUXINATOR (gravity models, github.com/isoAdvector/fluxinator)
+# The wave and FloatStepper solvers are built with the gravity models of
+# fluxinator. Without FLUXINATOR_DIR it is cloned to ThirdParty/fluxinator
+# (the commit below) and built here. With FLUXINATOR_DIR set, that copy is
+# used. FLUXINATOR=no builds the solvers without it. A case uses a model only
+# with interfaceForces { gravity { model ...; } } in system/fvSchemes.
+echo ""
+echo "====================================="
+echo "    COMPILE FLUXINATOR"
+echo "====================================="
+FLUXINATOR_COMMIT=1fc049bbbf801c58a4256c8bec3f3b01151f29eb
+if [ "$FLUXINATOR" = "no" ]
+then
+    unset FLUXINATOR_DIR FLUXINATOR_LIBBIN
+    echo "FLUXINATOR=no: solvers are built without fluxinator"
+else
+    if [ -z "$FLUXINATOR_DIR" ]
+    then
+        FLUXINATOR_DIR=$WAVES_DIR/ThirdParty/fluxinator
+        if [ ! -d "$FLUXINATOR_DIR/src/fluxinatorVoF" ]
+        then
+            rm -rf "$FLUXINATOR_DIR"
+            git clone https://github.com/isoAdvector/fluxinator.git "$FLUXINATOR_DIR" \
+         && git -C "$FLUXINATOR_DIR" checkout -q $FLUXINATOR_COMMIT
+        fi
+    fi
+    if [ -d "$FLUXINATOR_DIR/src/fluxinatorVoF" ] \
+    && ( cd "$FLUXINATOR_DIR" && wmake libso src/fluxinatorVoF && wmake libso src/gravityModels ) \
+    && [ -f "$FOAM_USER_LIBBIN/libfluxinatorVoF.so" ] && [ -f "$FOAM_USER_LIBBIN/libgravityModels.so" ]
+    then
+        export FLUXINATOR_DIR
+        export FLUXINATOR_LIBBIN=$FOAM_USER_LIBBIN
+        echo "fluxinator: $FLUXINATOR_DIR"
+    else
+        echo ""
+        echo "WARNING: fluxinator could not be fetched or built ($FLUXINATOR_DIR)."
+        echo "         The solvers are built without its gravity models; cases with"
+        echo "         interfaceForces in system/fvSchemes (Training Day 4 level study) need them."
+        echo "         Check the internet connection and run ./Allwmake again."
+        echo ""
+        unset FLUXINATOR_DIR FLUXINATOR_LIBBIN
+    fi
+fi
+
+# A solver built earlier without fluxinator (or with it, when it is now off)
+# is not recompiled by wmake, because only the environment changed: clean it.
+for d in $WAVES_SOL/waveIsoFoam $WAVES_SOL/waveIsoFoamSWENSE \
+         $WAVES_SOL/floatStepperWaveIsoFoam/applications/floatStepper \
+         $WAVES_SOL/floatStepperWaveIsoFoam/applications/floatStepperPlain
+do
+    [ -f "$d/Make/files" ] || continue
+    exe=$(sed -n 's/^EXE *= *\$([A-Z_]*)\///p' "$d/Make/files")
+    exePath=$(command -v "$exe" 2>/dev/null)
+    [ -n "$exe" ] && [ -n "$exePath" ] || continue
+    if ldd "$exePath" 2>/dev/null | grep -q fluxinatorVoF; then has=yes; else has=no; fi
+    if [ -n "$FLUXINATOR_DIR" ]; then want=yes; else want=no; fi
+    if [ "$has" != "$want" ]
+    then
+        echo "$exe: rebuilt (fluxinator $has -> $want)"
+        ( cd "$d" && wclean > /dev/null 2>&1 )
+    fi
+done
+
 ## SOLVERS
 # Find all solver names in $WAVES_SOL
 echo ""

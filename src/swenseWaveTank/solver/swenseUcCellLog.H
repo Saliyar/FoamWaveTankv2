@@ -113,7 +113,11 @@
     );
     const volVectorField tGrav
     (
+    #ifdef FLUXINATOR_GRAVITY
         fvc::reconstruct(gravityFc*mesh.magSf())
+    #else
+        fvc::reconstruct(-ghf*fvc::snGrad(Drho)*mesh.magSf())
+    #endif
     );
 
     const volVectorField tR

@@ -21,3 +21,6 @@ core.[0-9]*
 
 # Local build output (FOAM_USER_APPBIN/LIBBIN inside the clone)
 /platforms/
+
+# fluxinator, cloned by Allwmake
+/ThirdParty/fluxinator/
