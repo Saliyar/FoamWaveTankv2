@@ -892,6 +892,53 @@ if (alphaIExactReset && plainBodyZoneID >= 0 && !zoneFixedPoint)
         << returnReduce(mesh.cellZones()[plainBodyZoneID].size(), sumOp<label>())
         << endl;
 }
+// Reset of alpha1 in the plainBodyZone cells (controlDict exactResetAlpha1InZone, default yes = unchanged).
+//   yes       : alpha1 takes the alphaI increment in every cell (as before)
+//   interface : in the zone, a cell that is all air or all water in alpha1 (alpha1 <= eps or >= 1 - eps) while
+//               alpha1 != alphaI takes no increment: the real surface has left the incident one there, and the
+//               increment would put water above (or air below) the real surface. Cells with alpha1 = alphaI and
+//               cells holding the real surface are reset as before, so a pure wave stays exact.
+//   no        : in the zone the reset sets alphaI only (diagnostic; a pure wave is not kept exact)
+// eps = controlDict exactResetAlpha1Eps (default 1e-2, the surfCellTol of the interface scheme: below it a cell
+// holds trace water, not the surface; 1e-6 does not work, the falling surface leaves 0.1-1 % water on the wall).
+const word exactResetAlpha1InZone =
+    runTime.controlDict().lookupOrDefault<word>("exactResetAlpha1InZone", "yes");
+label exactResetA1Mode = 0;
+if (exactResetAlpha1InZone == "interface")
+{
+    exactResetA1Mode = 2;
+}
+else if (!Switch(exactResetAlpha1InZone))
+{
+    exactResetA1Mode = 1;
+}
+const scalar exactResetAlpha1Eps =
+    runTime.controlDict().lookupOrDefault<scalar>("exactResetAlpha1Eps", 1e-2);
+boolList exactResetNoA1(0);
+if (alphaIExactReset && plainBodyZoneID >= 0 && exactResetA1Mode != 0)
+{
+    exactResetNoA1.setSize(mesh.nCells(), false);
+    for (const label c : mesh.cellZones()[plainBodyZoneID])
+    {
+        exactResetNoA1[c] = true;
+    }
+}
+Info<< "SWENSE exactResetAlpha1InZone " << exactResetAlpha1InZone
+    << " (mode " << exactResetA1Mode << ", eps " << exactResetAlpha1Eps << ")" << endl;
+// Diagnostic field (controlDict exactResetSumField, default off): running sum of the increment the reset applied
+// to alpha1 in each cell (after the clip), written with the fields.
+const bool exactResetSumField =
+    runTime.controlDict().lookupOrDefault<bool>("exactResetSumField", false);
+volScalarField resetA1Sum
+(
+    IOobject
+    (
+        "resetA1Sum", runTime.timeName(), mesh, IOobject::NO_READ,
+        exactResetSumField ? IOobject::AUTO_WRITE : IOobject::NO_WRITE
+    ),
+    mesh,
+    dimensionedScalar(dimless, Zero)
+);
 scalar exactResetTotal = 0;
 scalar exactResetClipTotal = 0;
 
