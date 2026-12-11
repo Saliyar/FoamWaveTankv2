@@ -62,6 +62,15 @@ public:
     TypeName("swenseBodyVelocity");
 
 
+    // Access
+
+        //- Name of the published body state (empty: option off)
+        const word& bodyState() const noexcept
+        {
+            return bodyState_;
+        }
+
+
     // Constructors
 
         //- Construct from patch and internal field

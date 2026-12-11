@@ -70,6 +70,8 @@ Description
 #include "fsPlicRDFAccess.H"
 #include "pairGAMGAgglomeration.H"
 #include "forceContributions.H"
+#include "swenseBodyVelocityFvPatchVectorField.H"
+#include "HashSet.H"
 
 // OpenFOAM's pair agglomeration of the GAMG solver and preconditioner keeps a program-wide flag (static
 // pairGAMGAgglomeration::forward_, flipped at every agglomeration) that sets the direction in which cells are

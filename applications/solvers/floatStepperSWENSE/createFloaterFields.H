@@ -53,6 +53,68 @@ auto fsPublishBody = [&]()
 };
 fsPublishBody();
 
+// The wall velocity of each floater must be the FloatStepper one,
+// v(n+1) + omega^(Cf - CoR) of the published state (Uc swenseBodyVelocity
+// with bodyState <floater name>). FloatStepper solves (M + Madd) a = F0 for
+// a fluid that answers the body acceleration with -Madd a. With the mean
+// wall velocity of the step (swenseBodyVelocity without bodyState) the
+// fluid sees half the velocity change and answers with half of that, so
+// the body equation and the fluid step do not agree.
+{
+    wordHashSet fsStateNames;
+
+    forAll(Uc.boundaryField(), patchi)
+    {
+        const auto* bvp =
+            isA<swenseBodyVelocityFvPatchVectorField>
+            (
+                Uc.boundaryField()[patchi]
+            );
+
+        if (!bvp)
+        {
+            continue;
+        }
+
+        bool known = false;
+        forAll(bodySolvers, bsi)
+        {
+            known = known || (bvp->bodyState() == bodySolvers[bsi].name());
+        }
+
+        if (!known)
+        {
+            FatalErrorIn("floatStepperSWENSE")
+                << "Uc on patch " << mesh.boundary()[patchi].name()
+                << " is swenseBodyVelocity with bodyState '"
+                << bvp->bodyState() << "'." << nl
+                << "    floatStepperSWENSE needs bodyState <floater name>"
+                << " there (the wall velocity of FloatStepper); the"
+                << " floaters are";
+            forAll(bodySolvers, bsi)
+            {
+                FatalError<< ' ' << bodySolvers[bsi].name();
+            }
+            FatalError<< exit(FatalError);
+        }
+
+        fsStateNames.insert(bvp->bodyState());
+    }
+
+    forAll(bodySolvers, bsi)
+    {
+        if (!fsStateNames.found(bodySolvers[bsi].name()))
+        {
+            FatalErrorIn("floatStepperSWENSE")
+                << "No Uc patch is swenseBodyVelocity with bodyState "
+                << bodySolvers[bsi].name() << ": floater "
+                << bodySolvers[bsi].name()
+                << " has no wall velocity from its body state"
+                << exit(FatalError);
+        }
+    }
+}
+
 const bool checkReset =
     runTime.controlDict().getOrDefault<bool>("checkReset", false);
 Info<< "floatStepperSWENSE: checkReset " << checkReset << endl;
