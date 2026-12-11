@@ -68,6 +68,42 @@ Description
 #include "bitSet.H"
 #include "fsSnapshot.H"
 #include "fsPlicRDFAccess.H"
+#include "pairGAMGAgglomeration.H"
+#include "forceContributions.H"
+
+// OpenFOAM's pair agglomeration of the GAMG solver and preconditioner keeps a program-wide flag (static
+// pairGAMGAgglomeration::forward_, flipped at every agglomeration) that sets the direction in which cells are
+// paired. The coarse levels, and with them the converged result within the solver tolerance, therefore depend on
+// how many agglomerations were built before. The flag is part of the level-n state: it is saved with the snapshot
+// and set back before each fluid pass, so that both passes, and waveIsoFoamSWENSE on the same case, build the same
+// coarse levels.
+// The flag is a private static member: reached with the explicit-instantiation idiom ([temp.spec.general]/6), as in
+// fsPlicRDFAccess.H. No OpenFOAM file changes.
+namespace Foam
+{
+struct fsGamgTag
+{
+    typedef bool* type;
+    friend type get(fsGamgTag);
+};
+template<class Tag, typename Tag::type M>
+struct fsGamgRob
+{
+    friend typename Tag::type get(Tag)
+    {
+        return M;
+    }
+};
+template struct fsGamgRob<fsGamgTag, &pairGAMGAgglomeration::forward_>;
+
+struct fsGamgFlag
+{
+    static bool& flag()
+    {
+        return *get(fsGamgTag());
+    }
+};
+}
 
 // The two advectors: with fluxinator they are waveIsoAdvector (the isoAdvection of OpenFOAM or the isoAdvector of
 // fluxinatorVoF, chosen by interfaceForces.gravity in fvSchemes), otherwise isoAdvection itself
@@ -140,6 +176,17 @@ int main(int argc, char *argv[])
 
             if (bodySolver.motion().MaddUpdateTime())
             {
+                // pisoAddedMass copies U and sets the old time of the copy
+                // to zero (the probe starts from rest). The zero only stays
+                // if U has an old-time field: without one, the copy makes
+                // its old-time field on the first oldTime() call without
+                // updating its time index, and the next oldTime() call (in
+                // fvm::ddt) stores the current U over the zero. The probe
+                // force then holds the body velocity (added-mass error
+                // v_body/v_probe). Plain floatStepper has U.oldTime() from
+                // its momentum equation; here the total U has none.
+                U.oldTime();
+
                 mesh.moving(false);
                 bodySolver.motion().calcAddedMass(mesh, DoFs);
                 mesh.moving(true);
@@ -151,6 +198,9 @@ int main(int argc, char *argv[])
             bodySolver.motion().updateFloaterState(noAcceleration, deltaT);
         }
         fsPublishBody();
+
+        // The added-mass solves are not part of the fluid step: pass 0 starts with the flag of the snapshot
+        fsGamgFlag::flag() = snapGamgForward;
 
         vectorList F0List(bodySolvers.size(), Zero);
         vectorList tau0List(bodySolvers.size(), Zero);
@@ -205,6 +255,17 @@ int main(int argc, char *argv[])
             #include "swenseFluidStep.H"
             #include "swenseTotals.H"
 
+            // Water volume after this pass. With a rigid body in a closed
+            // tank sum(V) is constant, so a change of sum(alpha1 V) between
+            // the steps (pass 1) or between the passes is water made or
+            // lost by the alpha step on the moving mesh
+            if (fsCouplingOn)
+            {
+                Info<< "FS water: pass " << pass << " sum(alpha1 V) = "
+                    << gSum(alpha1.primitiveField()*mesh.V().field())
+                    << " sum(V) = " << gSum(mesh.V().field()) << endl;
+            }
+
             // No point of a cell outside plainBodyZone may move (spec item 6)
             #include "fsZoneMotionCheck.H"
 
@@ -225,6 +286,14 @@ int main(int argc, char *argv[])
                     Info<< "F0 = " << F0 << ", tau0 = " << tau0 << endl;
                 }
 
+                if (fsCouplingOn)
+                {
+                    fsFluidForce
+                    (
+                        bodySolvers[0].motion().centreOfRotation(), fsFfl0, fsMfl0
+                    );
+                }
+
                 if (checkReset)
                 {
                     pass0Alpha1 = alpha1.primitiveField();
@@ -240,6 +309,12 @@ int main(int argc, char *argv[])
                     endSV.take();
                 }
             }
+        }
+
+        // Coupling residual of the step (createFloaterFields.H, fsCouplingLog)
+        if (fsCouplingOn)
+        {
+            #include "fsCouplingLog.H"
         }
 
         if (checkReset)

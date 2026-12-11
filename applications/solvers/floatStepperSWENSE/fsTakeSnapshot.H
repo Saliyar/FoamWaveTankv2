@@ -6,6 +6,7 @@ snapSS.take();
 snapSV.take();
 
 snapContErr = cumulativeContErr;
+snapGamgForward = fsGamgFlag::flag();
 snapPsiPrev = psiPrev;
 snapPsiPrevDt = psiPrevDt;
 snapResetTotal = exactResetTotal;

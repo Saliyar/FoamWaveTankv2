@@ -95,6 +95,17 @@ void check
     const scalar H = eMax - eMin;
     const scalar s = om*H/2;
 
+    // Still water (wave height 0): no scale to divide by. The residuals are
+    // printed in m/s and the scaled test is not applied
+    if (s < VSMALL)
+    {
+        Info<< "SWENSE incident residual (" << what.c_str()
+            << "): wave height 0, kinematic " << Rk << " m/s, mass flux "
+            << Rm << " m/s (not scaled, no test)" << endl;
+
+        return;
+    }
+
     Info<< "SWENSE incident residual (" << what.c_str() << "): kinematic "
         << Rk/s << ", mass flux " << Rm/s << " of omega H/2 (H " << H
         << " m, T " << T << " s, L " << L << " m, bottom z " << zb

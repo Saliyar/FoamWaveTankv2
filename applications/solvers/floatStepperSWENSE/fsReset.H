@@ -27,6 +27,7 @@ snapSS.restore();
 snapSV.restore();
 
 cumulativeContErr = snapContErr;
+fsGamgFlag::flag() = snapGamgForward;
 psiPrev = snapPsiPrev;
 psiPrevDt = snapPsiPrevDt;
 exactResetTotal = snapResetTotal;

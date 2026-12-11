@@ -365,3 +365,45 @@ Info<< "floatStepperSWENSE: fsRestoreBeforePass0 " << fsRestoreBeforePass0
 scalarField snapPsiPrev;
 scalar snapPsiPrevDt = -1;
 scalar snapResetTotal = 0, snapResetClipTotal = 0;
+bool snapGamgForward = true;
+
+// ---- Coupling residual log (controlDict fsCouplingLog, default on; one floater only) ---------------------------
+// FloatStepper takes the fluid force on the body as linear in the body acceleration over one step,
+//     F(a) = F(0) - Madd a,
+// with F(0) from the zero-acceleration pass and Madd from the added-mass model. The body velocity of the real pass
+// differs from that of the zero-acceleration pass by dt a_prev (a_prev: the acceleration of the previous step, which
+// FloatStepper's body update applies; floaterMotion.C updateFloaterState). The log compares, per step,
+//     the fluid force of the real pass                       F_real
+//     with the value the algorithm assumes                   F(0) - Madd a_prev
+// and prints the acceleration lag Madd (a_new - a_prev), the part of Newton's law that is satisfied one step late.
+// Forces are pressure plus viscous on the body patches (as calcForceAndTorque, without weight and restraints),
+// moments about the centre of rotation of each pass. Logging only.
+const bool fsCouplingOn =
+    runTime.controlDict().getOrDefault<bool>("fsCouplingLog", true) && bodySolvers.size() == 1;
+Info<< "floatStepperSWENSE: fsCouplingLog " << fsCouplingOn << endl;
+
+wordRes fsBodyPatchNames(bodyPatches.size());
+forAll(bodyPatches, i)
+{
+    fsBodyPatchNames[i] = mesh.boundary()[bodyPatches[i]].name();
+}
+
+auto fsFluidForce = [&](const point& CoR, vector& F, vector& M)
+{
+    dictionary d;
+    d.add("type", functionObjects::forces::typeName);
+    d.add("patches", fsBodyPatchNames);
+    d.add("rhoInf", 1.0);
+    d.add("rho", rho.name());
+    d.add("p", p.name());
+    d.add("U", U.name());
+    d.add("CofR", CoR);
+    d.add("log", false);
+
+    functionObjects::forceContributions f("fsCouplingForces", runTime, d);
+    f.calcForcesMoments();
+    F = f.forceEff();
+    M = f.momentEff();
+};
+
+vector fsFfl0(Zero), fsMfl0(Zero);
