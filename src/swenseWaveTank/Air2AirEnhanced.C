@@ -20,7 +20,6 @@ namespace
 {
 const int nSaveRecords = 6;
 const int nBandRecords = 3;
-const double dtRecord = 0.05;          // record spacing of the HOS data [s]
 }
 
 namespace Foam
@@ -458,6 +457,9 @@ void Air2AirEnhanced::update(scalar t)
         updated_ = true;
         return;
     }
+
+    // Record spacing of the HOS data [s], from the modes file header
+    const scalar dtRecord = dt_*Ts;
 
     // Grid2Grid window: correctIdx = ceiling(t/dt), start = correctIdx - nBand,
     // clamped to the records (hosVol2Vol.inc)
