@@ -15,6 +15,16 @@ Description
     unchanged. Off, the relative wall flux is (UfInc - UInc).Sf, the normal
     part of the incident projection correction of the wall cell.
 
+    Optional entry bodyState (word, default empty: off). When set, the wall
+    velocity is the rigid-body velocity of the body state published by the
+    solver as the registered uniformDimensionedVectorFields <bodyState>_v,
+    <bodyState>_omega and <bodyState>_CoR: Uwall = v + omega^(Cf - CoR),
+    normal and tangential, and Uc = Uwall - UInc. This is the wall velocity
+    of FloatStepper's floaterVelocity with slip off (FloatStepper
+    floaterVelocityFvPatchVectorField.C:179-229, Johan Roenby, GPL v3,
+    commit 70bc473), so that U = Uc + UInc is that wall velocity. It takes
+    precedence over exactWallFlux.
+
 SourceFiles
     swenseBodyVelocityFvPatchVectorField.C
 \*---------------------------------------------------------------------------*/
@@ -41,6 +51,9 @@ class swenseBodyVelocityFvPatchVectorField
 
         //- Normal part from meshPhi - phiInc (default off)
         Switch exactWallFlux_;
+
+        //- Name of the published body state (default empty: off)
+        word bodyState_;
 
 
 public:

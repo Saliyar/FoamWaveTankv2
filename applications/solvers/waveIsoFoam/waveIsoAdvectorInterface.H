@@ -62,6 +62,11 @@ public:
 
     virtual void mapAlphaField() = 0;
 
+    //- Save and restore the whole reconstruction state (interface cells, normals, centres, distance function), for a
+    //  solver that repeats a time step from the same state (floatStepperSWENSE). Not called by the wave solvers.
+    virtual void saveState() {}
+    virtual void restoreState() {}
+
     //- The interface reconstruction (an IOdictionary named
     //  "reconstructionScheme", which the geometric gravity model looks up)
     virtual regIOobject& reconstruction() = 0;

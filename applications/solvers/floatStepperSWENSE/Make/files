@@ -1,0 +1,4 @@
+floatStepperSWENSE.C
+fsFluxinatorVoF.C
+
+EXE = $(FOAM_USER_APPBIN)/floatStepperSWENSE

@@ -149,6 +149,34 @@ public:
         }
     }
 
+    //- Reconstruction state of the fluxinatorVoF advector (waveIsoAdvectorInterface); nothing for the isoAdvection
+    //  of OpenFOAM, whose state the caller reaches through stock()
+    void saveState()
+    {
+        if (fluxinator_)
+        {
+            fluxinator_->saveState();
+        }
+    }
+
+    void restoreState()
+    {
+        if (fluxinator_)
+        {
+            fluxinator_->restoreState();
+        }
+    }
+
+    bool isFluxinatorVoF() const noexcept
+    {
+        return bool(fluxinator_);
+    }
+
+    isoAdvection& stock()
+    {
+        return stock_();
+    }
+
     void mapAlphaField()
     {
         if (fluxinator_)

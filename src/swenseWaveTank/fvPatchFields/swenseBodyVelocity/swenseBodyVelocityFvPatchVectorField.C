@@ -5,6 +5,7 @@
 #include "addToRunTimeSelectionTable.H"
 #include "volFields.H"
 #include "surfaceFields.H"
+#include "uniformDimensionedFields.H"
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
@@ -16,7 +17,8 @@ swenseBodyVelocityFvPatchVectorField
 )
 :
     fixedValueFvPatchVectorField(p, iF),
-    exactWallFlux_(false)
+    exactWallFlux_(false),
+    bodyState_()
 {}
 
 
@@ -29,7 +31,8 @@ swenseBodyVelocityFvPatchVectorField
 )
 :
     fixedValueFvPatchVectorField(p, iF, dict),
-    exactWallFlux_(dict.getOrDefault<Switch>("exactWallFlux", false))
+    exactWallFlux_(dict.getOrDefault<Switch>("exactWallFlux", false)),
+    bodyState_(dict.getOrDefault<word>("bodyState", word::null))
 {}
 
 
@@ -43,7 +46,8 @@ swenseBodyVelocityFvPatchVectorField
 )
 :
     fixedValueFvPatchVectorField(ptf, p, iF, mapper),
-    exactWallFlux_(ptf.exactWallFlux_)
+    exactWallFlux_(ptf.exactWallFlux_),
+    bodyState_(ptf.bodyState_)
 {}
 
 
@@ -54,7 +58,8 @@ swenseBodyVelocityFvPatchVectorField
 )
 :
     fixedValueFvPatchVectorField(ptf),
-    exactWallFlux_(ptf.exactWallFlux_)
+    exactWallFlux_(ptf.exactWallFlux_),
+    bodyState_(ptf.bodyState_)
 {}
 
 
@@ -66,7 +71,8 @@ swenseBodyVelocityFvPatchVectorField
 )
 :
     fixedValueFvPatchVectorField(ptf, iF),
-    exactWallFlux_(ptf.exactWallFlux_)
+    exactWallFlux_(ptf.exactWallFlux_),
+    bodyState_(ptf.bodyState_)
 {}
 
 
@@ -118,7 +124,36 @@ void Foam::swenseBodyVelocityFvPatchVectorField::updateCoeffs()
 
     vectorField Ucb(patch().size(), Zero);
 
-    if (exactWallFlux_ && db().foundObject<surfaceScalarField>("phiInc"))
+    if (!bodyState_.empty())
+    {
+        // Option bodyState: rigid-body wall velocity of the published body
+        // state, as FloatStepper floaterVelocity with slip off
+        // (floaterVelocityFvPatchVectorField.C:179-229; Johan Roenby, GPL v3,
+        // commit 70bc473). Normal part included, so the relative wall flux
+        // is (Uwall.Sf - meshPhi) as in plain floatStepper.
+        // Before the solver has published the state (solver set-up, the
+        // body at rest at the start time) the wall velocity is zero.
+        if (!db().foundObject<uniformDimensionedVectorField>(bodyState_ + "_v"))
+        {
+            operator==(-UIb);
+            fixedValueFvPatchVectorField::updateCoeffs();
+            return;
+        }
+
+        const auto& v =
+            db().lookupObject<uniformDimensionedVectorField>
+            (bodyState_ + "_v");
+        const auto& omega =
+            db().lookupObject<uniformDimensionedVectorField>
+            (bodyState_ + "_omega");
+        const auto& CoR =
+            db().lookupObject<uniformDimensionedVectorField>
+            (bodyState_ + "_CoR");
+
+        Ucb =
+            v.value() + (omega.value() ^ (patch().Cf() - CoR.value())) - UIb;
+    }
+    else if (exactWallFlux_ && db().foundObject<surfaceScalarField>("phiInc"))
     {
         // Option exactWallFlux: normal part (meshPhi - phiInc)/|Sf|, so that
         // phiComp + phiInc = meshPhi on the patch (phiComp_b = Uc_b . Sf
@@ -164,6 +199,7 @@ void Foam::swenseBodyVelocityFvPatchVectorField::write(Ostream& os) const
 {
     fixedValueFvPatchVectorField::write(os);
     os.writeEntryIfDifferent<Switch>("exactWallFlux", false, exactWallFlux_);
+    os.writeEntryIfDifferent<word>("bodyState", word::null, bodyState_);
 }
 
 

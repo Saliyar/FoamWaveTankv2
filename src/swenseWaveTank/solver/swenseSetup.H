@@ -360,12 +360,24 @@ volScalarField p
     incident.pInc() + pc + Drho*gh
 );
 
+#ifdef SWENSE_PRGH_READ
+// floatStepperSWENSE only (defined in its Make/options): p_rgh keeps the patch types of the case file (fixed value at
+// the atmosphere, fixed flux on walls), because the added-mass model of FloatStepper copies the patch types of the
+// field named p_rgh. The values are p - rho gh, set with == here and at every rebuild; the solution does not read p_rgh.
+volScalarField p_rgh
+(
+    IOobject("p_rgh", runTime.timeName(), mesh, IOobject::MUST_READ, IOobject::AUTO_WRITE),
+    mesh
+);
+p_rgh == p - rho*gh;
+#else
 volScalarField p_rgh
 (
     IOobject("p_rgh", runTime.timeName(), mesh,
         IOobject::NO_READ, IOobject::AUTO_WRITE),
     p - rho*gh
 );
+#endif
 
 // Reference cell for pc from the pimple dictionary
 label pcRefCell = 0;
