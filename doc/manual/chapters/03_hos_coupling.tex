@@ -161,7 +161,7 @@ $\kw{Tsoft}=0$.
 \kw{Grid2GridWithCurrent} adds a steady current $\mathbf U_c(z)$ to the HOS velocity. It reads
 all keywords of Table~\ref{tab:g2gcoeffs} from the same \kw{Grid2GridCoeffs} dictionary, plus
 those in Table~\ref{tab:current}.
-\begin{lstlisting}[caption={HOS waves with a depth-varying current (\file{tutorials/HOS\_with\_Current}).}]
+\begin{lstlisting}[caption={HOS waves on a uniform current (\file{tutorials/HOS\_with\_Current}).}]
 externalForcing     Grid2GridWithCurrent;
 
 Grid2GridCoeffs
@@ -173,16 +173,41 @@ Grid2GridCoeffs
     referenceTime           0;
     Tsoft                   0;
 
-    profileType     depthVarying;   // constant | depthVarying | parabolic
-    Uc              (0 0 0);        // current below ZC
-    UF              (0.25 0 0);     // current at the free surface
-    ZC              -5;             // transition depth
+    profileType     constant;       // constant | depthVarying | parabolic
+    Uc              (0.25 0 0);     // current
     currentTsoft    10;             // ramp-up time of the current
+
+    movingFrame         on;         // the HOS wave rides on the current
+    frameReferenceTime  30;         // HOS and CFD positions coincide here
 }
 \end{lstlisting}
-The HOS wave field itself is \emph{not} modified by the current; the current is superposed on the
-HOS velocity. This is a valid model when the HOS simulation was run without current and the
-current is weak compared with the wave phase speed.
+
+\subsection{The wave rides on the current: \texorpdfstring{\kw{movingFrame}}{movingFrame}}
+\label{sec:moving-frame}
+With \kw{movingFrame on} the HOS wave is taken in the frame that moves with the current:
+\begin{equation}
+  \eta(\mathbf x,t) = \eta_\mathrm{HOS}(\mathbf x - \mathbf d(t),\,t),\qquad
+  \mathbf u(\mathbf x,t) = \mathbf u_\mathrm{HOS}(\mathbf x - \mathbf d(t),\,t) + \mathbf U_c(t),
+  \qquad
+  \mathbf d(t) = \int_{t_\mathrm{ref}}^{t}\mathbf U_c(\tau)\,\mathrm d\tau ,
+\end{equation}
+with $t_\mathrm{ref}=\kw{frameReferenceTime}$ and the ramp of the current included in the
+integral. For a uniform current this is an exact wave-on-current state whenever the HOS wave is a
+solution without current. A fixed observer sees each wave component at the Doppler-shifted
+frequency $\omega = \sigma + \mathbf k\cdot\mathbf U_c$. Choose \kw{frameReferenceTime} as the
+time at which the wave event shall be at its HOS position (for a focused wave: the focus time).
+The HOS file must cover $\mathbf x - \mathbf d(t)$ for the whole run. Points that end up upstream
+of the HOS wave maker ($X<0$) get the wave at $X=0$, and a warning is printed once.
+
+With \kw{movingFrame off} (the default, as in earlier versions) the current is only added to the
+HOS velocity. The waves in the tank then travel faster than the forcing in the relaxation zones
+assumes. In a 2D test (2.2~s design wave, current 0.15~m/s, 3.5~m between the zones) the surface
+elevation at mid-tank was 33~\% off (rms), the crest 15~\% low and 0.1~s early; with
+\kw{movingFrame on} the difference to the exact solution was 0.8~\%. Use \kw{movingFrame on}
+for waves on a current.
+
+A sheared current (\kw{depthVarying}, \kw{parabolic}) has no exact counterpart. \kw{movingFrame}
+then needs the frame speed in \kw{frameVelocity}, for example the current at the surface.
 
 \subsection{Current profiles}
 \label{sec:current-profiles}
@@ -194,10 +219,10 @@ current is weak compared with the wave phase speed.
       \mathbf U_c(z) = (1-w)\,\mathbf U_\mathrm{c} + w\,\mathbf U_F,\qquad
       w = \frac{z - Z_C}{\texttt{seaLevel} - Z_C},\quad z > Z_C .
     \end{equation}
-  \item[\kw{parabolic}] a profile along $x$ with its maximum $|\mathbf U_F|$ at $z=z_0$,
+  \item[\kw{parabolic}] a profile along $\mathbf U_F$ with its maximum at $z=z_0$,
     falling to zero at $z_0 \pm H$:
     \begin{equation}
-      U_{c,x}(z) = \max\!\left(|\mathbf U_F|\left[1 - \left(\frac{z-z_0}{H}\right)^2\right],\,0\right).
+      \mathbf U_c(z) = \mathbf U_F\,\max\!\left(1 - \left(\frac{z-z_0}{H}\right)^2,\,0\right).
     \end{equation}
 \end{description}
 The current is ramped up with
@@ -216,6 +241,9 @@ Keyword & Default & Meaning \\
 \kw{currentTsoft} & 0 & ramp-up time of the current; 0 = no ramp \\
 \kw{H}            & $|\kw{ZC}|$ & half-width of the parabolic profile \\
 \kw{z0}           & $(\texttt{seaLevel}+\kw{ZC})/2$ & height of the parabolic maximum \\
+\kw{movingFrame}  & \kw{off} & the HOS wave rides on the current (Sec.~\ref{sec:moving-frame}) \\
+\kw{frameReferenceTime} & 0 & time at which HOS and CFD positions coincide \\
+\kw{frameVelocity} & \kw{Uc} & speed of the moving frame; required for sheared profiles \\
 \bottomrule
 \end{tabularx}
 \caption{Current keywords of \kw{Grid2GridWithCurrent}.}
@@ -244,3 +272,43 @@ inletCoeffs
 \kw{Grid2GridWithCurrent} the same quantity is called \kw{Uc}, and all current keywords have
 defaults. The profiles and the ramp are otherwise identical (Sec.~\ref{sec:current-profiles}),
 with \kw{localSeaLevel} in place of \kw{seaLevel}.}
+
+\section{Regular and irregular waves on a current}
+\label{sec:wave-on-current}
+The wave theory \kw{waveOnCurrent} does for the \wtwof{} wave theories what \kw{movingFrame} does
+for HOS: the wave named by \kw{waveName} is defined in the frame moving with a uniform current
+\kw{U}, and the current is added to its velocity.
+\begin{lstlisting}[caption={A Stokes wave on a current (\file{tutorials/WaveOnCurrent}).}]
+waveCoeffs
+{
+    waveType    stokesSecond;
+    depth       5.0;
+    period      1.898002;   // period in the frame moving with the current
+    height      0.10;
+    direction   (1 0 0);
+    phi         0;
+    Tsoft       1.778;
+    debug       false;
+}
+
+inletCoeffs
+{
+    waveType    waveOnCurrent;
+    waveName    wave;            // the wave is read from waveCoeffs
+    U           (0.2 0 0);       // uniform current
+    Tsoft       1.778;           // ramp-up time of the current
+    relaxationZone { ... }
+}
+\end{lstlisting}
+The \kw{period} of the wave is the period in the moving frame, $2\pi/\sigma$. For a wanted period
+$2\pi/\omega$ at a fixed point, $k$ follows from $(\omega - kU)^2 = gk\tanh kh$ and
+$\sigma=\omega-kU$; \file{bin/waveOnCurrentPeriod.py} \emph{period depth current} prints the
+period to enter. In the example a fixed observer sees 1.778~s and the wave is 5.62~m long
+(4.94~m without current). The optional \kw{frameReferenceTime} (default 0) is the time at which
+the two frames coincide.
+
+\NB{Do not build a wave on a current from \kw{combinedWaves} with a \kw{potentialCurrent}: the
+wave then keeps the length it has without current. In a 2D test (height 0.17~m, period 2.245~s,
+current 0.15~m/s) the wave height varied between 0.151 and 0.178~m along the tank; with
+\kw{waveOnCurrent} it stayed within 0.168--0.170~m and the wave length was 8.41~m (theory
+8.36~m).}

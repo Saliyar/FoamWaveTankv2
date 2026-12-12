@@ -76,6 +76,18 @@ void DepthvaryingCurrentProperties::set(Ostream& os)
         writeGiven(os, "localSeaLevel");
     }
 
+    // Parabolic profile: thickness and centre (were dropped before, so the
+    // solver silently used the defaults)
+    if (dict_.found("H"))
+    {
+        writeGiven(os, "H");
+    }
+
+    if (dict_.found("z0"))
+    {
+        writeGiven(os, "z0");
+    }
+
     
 // ---- Validate profileType presence ------------------
     if (!dict_.found("profileType"))

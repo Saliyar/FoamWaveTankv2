@@ -33,8 +33,9 @@ What FoamWaveTank adds to waves2Foam:
 | Feature | Keyword / library | Manual |
 |---|---|---|
 | HOS wave field (HOS-NWT, HOS-Ocean via Grid2Grid) | `externalForcing Grid2Grid;` | Ch. 3 |
-| HOS waves plus a current (constant, depth-varying, parabolic) | `externalForcing Grid2GridWithCurrent;` | Sec. 3.5 |
+| HOS waves on a current (constant, depth-varying, parabolic); `movingFrame on` lets the wave ride on the current | `externalForcing Grid2GridWithCurrent;` | Sec. 3.5 |
 | Current only, in a relaxation zone | `waveType DepthvaryingCurrent;` | Sec. 3.6 |
+| Regular or irregular wave riding on a uniform current | `waveType waveOnCurrent;` | Sec. 3.7 |
 | MoorDyn v1/v2 moorings for FloatStepper | `floaterMotionRestraint moorDynR1/moorDynR2` | Ch. 5 |
 | MoorDyn v1/v2 moorings for `sixDoFRigidBodyMotion` | `sixDoFRigidBodyMotionRestraint moorDynR1/moorDynR2` | Sec. 5.3 |
 | Linear 6x6 mooring stiffness matrix for FloatStepper, derived from a MoorDyn file, for comparison with potential-flow/BEM codes | `floaterMotionRestraint mooringStiffnessMatrix`, utility `moorDynStiffnessMatrix` | -- |
@@ -149,8 +150,9 @@ Copy a tutorial to a working folder and run `./Allrun` there (`./Allclean` reset
 |---|---|---|---|
 | `tutorials/waveFoam` | `waveFoam` | HOS-NWT waves through inlet and outlet relaxation zones | `constant/modes_HOS_SWENSE.dat` |
 | `tutorials/waveIsoFoam` | `waveIsoFoam` | the same case with isoAdvector | `constant/modes_HOS_SWENSE.dat` |
-| `tutorials/HOS_with_Current` | `waveFoam` | HOS waves with a depth-varying current | `constant/modes_HOS_SWENSE.dat` |
+| `tutorials/HOS_with_Current` | `waveFoam` | HOS waves riding on a uniform current (`movingFrame on`) | `constant/modes_HOS_SWENSE.dat` |
 | `tutorials/CurrentWithProfile` | `waveIsoFoam` | a current without waves (constant, depth-varying or parabolic profile) | -- |
+| `tutorials/WaveOnCurrent` | `waveIsoFoam` | a regular wave on a uniform current (`waveOnCurrent`) | -- |
 | `tutorials/floatStepperWaveIsoFoam` | `floatStepperWaveIsoFoam` | a box moored with MoorDyn v2 in regular waves (about 5 min on one core) | -- |
 | `tutorials/floatStepperWaveIsoFoam_stiffnessMatrix` | `floatStepperWaveIsoFoam` | the same box with a linear 6x6 mooring stiffness matrix derived from the MoorDyn file; `Allrun` derives C, runs the C-matrix and MoorDyn cases side by side and plots the comparison (about 20 min on two cores); see its `README.md` | -- |
 | `tutorials/postProcessingScript` | MATLAB | wave comparison, spectra, peak statistics | -- |

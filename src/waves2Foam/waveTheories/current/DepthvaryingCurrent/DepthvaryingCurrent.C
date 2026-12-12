@@ -164,9 +164,9 @@ vector DepthvaryingCurrent::U
     else if (profileType_ == "parabolic")
     {
         scalar eta = (z - z0_)/H_;
-        scalar Ux  = mag(UF_)*(1.0 - eta*eta);
 
-        UC = vector(max(Ux, 0.0), 0, 0);
+        // Along UF (was always along +x)
+        UC = UF_*max(1.0 - eta*eta, 0.0);
     }
 
     else

@@ -6,6 +6,7 @@ $(waveProp)/setWaveProperties.C
 current=current
 $(waveProp)/$(current)/potentialCurrentProperties/potentialCurrentProperties.C
 $(waveProp)/$(current)/DepthvaryingCurrentProperties/DepthvaryingCurrentProperties.C
+$(waveProp)/$(current)/waveOnCurrentProperties/waveOnCurrentProperties.C
 
 /* Solitary type */
 solitary=solitary

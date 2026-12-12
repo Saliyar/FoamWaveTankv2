@@ -1,0 +1,75 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  2506                                  |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version	2.0;
+    format	ascii;
+    class	dictionary;
+    object	waveProperties;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+seaLevel            0;
+
+relaxationNames     ( inlet outlet );
+
+initializationName  inlet;
+
+waveCoeffs
+{
+    waveType            stokesSecond;
+    Tsoft               1.778;
+    depth               5;
+    period              1.898;
+    direction           ( 1 0 0 );
+    phi                 0;
+    height              0.1;
+    waveNumber          (1.11715 0 0);
+    omega               3.31042;
+    debug               false;
+}
+
+inletCoeffs
+{
+    waveType            waveOnCurrent;
+    waveName            wave;
+    U                   ( 0.2 0 0 );
+    Tsoft               1.778;
+
+    relaxationZone
+    {
+        relaxationScheme    Spatial;
+        relaxationShape     Rectangular;
+        relaxType           INLET;
+        startX              ( -10.11 0 -5 );
+        endX                ( -4 0 2 );
+        orientation         ( 1 0 0 );
+    }
+}
+
+outletCoeffs
+{
+    waveType            waveOnCurrent;
+    waveName            wave;
+    U                   ( 0.2 0 0 );
+    Tsoft               1.778;
+
+    relaxationZone
+    {
+        relaxationScheme    Spatial;
+        relaxationShape     Rectangular;
+        relaxType           OUTLET;
+        startX              ( 4 0 -5 );
+        endX                ( 10.11 0 2 );
+        orientation         ( 1 0 0 );
+    }
+}
+
+
+
+// ************************************************************************* //

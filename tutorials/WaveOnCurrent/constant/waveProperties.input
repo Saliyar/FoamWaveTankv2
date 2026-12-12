@@ -1,0 +1,89 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  1.5                                   |
+|   \\  /    A nd           | Web:      http://www.OpenFOAM.org               |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      environmentalProperties;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+seaLevel	0.00;
+
+relaxationNames (inlet outlet);
+
+initializationName inlet;
+
+// A regular wave on a uniform current of 0.2 m/s.
+//
+// The wave (waveCoeffs) is defined in the frame that moves with the current.
+// Its period is therefore not the period seen at a fixed point. Here a fixed
+// observer shall see 1.778 s, so (depth 5 m, current 0.2 m/s)
+//
+//     bin/waveOnCurrentPeriod.py 1.778 5 0.2
+//
+// gives the period in the moving frame, 1.898002 s. The wave is then 5.62 m
+// long instead of 4.94 m without the current.
+//
+// Do not combine a wave and a potentialCurrent with combinedWaves for this:
+// the wave length is then the one without current and the wave height
+// varies along the tank (by +-8 % for 0.15 m/s on a 2.2 s wave in our test).
+
+waveCoeffs
+{
+    waveType    stokesSecond;
+    depth       5.0;
+    period      1.898002;   // period in the frame moving with the current
+    height      0.10;
+    direction   (1 0 0);
+    phi         0;
+    Tsoft       1.778;
+    debug       false;
+}
+
+inletCoeffs
+{
+    waveType    waveOnCurrent;
+    waveName    wave;            // the wave is read from waveCoeffs
+    U           (0.2 0 0);       // uniform current
+    Tsoft       1.778;           // ramp-up time of the current
+
+    relaxationZone
+    {
+        relaxationScheme Spatial;
+        relaxationShape  Rectangular;
+
+        relaxType   INLET;
+        startX      (-10.11 0 -5);
+        endX        (-4 0 2);
+        orientation      (1.0 0.0 0.0);
+    }
+};
+
+outletCoeffs
+{
+    waveType    waveOnCurrent;
+    waveName    wave;
+    U           (0.2 0 0);
+    Tsoft       1.778;
+
+    relaxationZone
+    {
+        relaxationScheme Spatial;
+        relaxationShape  Rectangular;
+
+        relaxType   OUTLET;
+        startX      (4 0 -5);
+        endX        (10.11 0 2);
+        orientation      (1.0 0.0 0.0);
+    }
+};
+
+// ************************************************************************* //

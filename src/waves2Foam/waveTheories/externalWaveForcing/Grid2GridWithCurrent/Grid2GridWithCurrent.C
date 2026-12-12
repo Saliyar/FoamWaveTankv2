@@ -87,8 +87,29 @@ Grid2GridWithCurrent::Grid2GridWithCurrent
     currentTsoft_(coeffDict_.lookupOrDefault<scalar>("currentTsoft", 0.0)),
     profileType_(coeffDict_.lookupOrDefault<word>("profileType", "constant")),
     H_(coeffDict_.lookupOrDefault<scalar>("H", mag(ZC_))),
-    z0_(coeffDict_.lookupOrDefault<scalar>("z0", 0.5*(seaLevel_ + ZC_)))
+    z0_(coeffDict_.lookupOrDefault<scalar>("z0", 0.5*(seaLevel_ + ZC_))),
+    movingFrame_(coeffDict_.lookupOrDefault<Switch>("movingFrame", false)),
+    frameReferenceTime_
+    (
+        coeffDict_.lookupOrDefault<scalar>("frameReferenceTime", 0.0)
+    ),
+    frameU_(coeffDict_.lookupOrDefault<vector>("frameVelocity", Uc_)),
+    upstreamWarned_(false)
 {
+    if (movingFrame_)
+    {
+        if (profileType_ != "constant" && !coeffDict_.found("frameVelocity"))
+        {
+            FatalIOErrorInFunction(coeffDict_)
+                << "movingFrame needs a uniform current (profileType constant)"
+                << " or an explicit frameVelocity." << exit(FatalIOError);
+        }
+
+        Info<< "Grid2GridWithCurrent: HOS wave evaluated in the frame moving"
+            << " with " << frameU_ << ", frames coincide at t = "
+            << frameReferenceTime_ << endl;
+    }
+
     mappingTensors(referenceThetaRad_);
 
     // ✅ Read density
@@ -146,17 +167,58 @@ double Grid2GridWithCurrent::getGrid2GridTIme(const scalar& time) const
 
 
 // ✅ Required (copied from Grid2Grid)
+scalar Grid2GridWithCurrent::currentRampIntegral(const scalar& time) const
+{
+    if (currentTsoft_ > 0.0)
+    {
+        const scalar t(max(min(currentTsoft_, time), 0.0));
+
+        return 2.0*currentTsoft_/M_PI
+           *(1.0 - cos(M_PI/2.0*t/currentTsoft_))
+          + max(time - currentTsoft_, 0.0);
+    }
+
+    return time;
+}
+
+
 void Grid2GridWithCurrent::getGrid2GridPosition
 (
     const point& x,
+    const scalar& time,
     double& X,
     double& Y,
     double& Z
 ) const
 {
-    vector xx = transMatrixFromOF_ & (x - referencePosition_);
+    point xm(x);
 
-    X = xx.x();
+    if (movingFrame_)
+    {
+        xm -= frameU_
+           *(
+                currentRampIntegral(time)
+              - currentRampIntegral(frameReferenceTime_)
+            );
+    }
+
+    vector xx = transMatrixFromOF_ & (xm - referencePosition_);
+
+    // The HOS tank starts at X = 0 (wave maker). In the moving frame a point
+    // can end up upstream of it; the wave at the wave maker is used there.
+    if (movingFrame_ && xx.x() < -SMALL && !upstreamWarned_)
+    {
+        upstreamWarned_ = true;
+
+        WarningInFunction
+            << "movingFrame: at t = " << time << " the HOS wave is needed "
+            << -xx.x() << " m upstream of the HOS wave maker (X = 0)." << nl
+            << "    The wave at X = 0 is used there. Move the CFD domain"
+            << " downstream in the HOS tank (referencePosition) or choose"
+            << " frameReferenceTime later to avoid this." << endl;
+    }
+
+    X = movingFrame_ ? max(xx.x(), 0.0) : xx.x();
     Y = xx.y();
     Z = xx.z() - seaLevel_;
 }
@@ -193,9 +255,9 @@ vector Grid2GridWithCurrent::currentU
     else if (profileType_ == "parabolic")
     {
         scalar eta = (z - z0_)/H_;
-        scalar Ux  = mag(UF_)*(1.0 - eta*eta);
 
-        UC = vector(max(Ux, 0.0), 0, 0);
+        // Along UF (was always along +x)
+        UC = UF_*max(1.0 - eta*eta, 0.0);
     }
     else
     {
@@ -272,7 +334,7 @@ scalar Grid2GridWithCurrent::eta
 ) const
 {
     double X, Y, Z;
-    getGrid2GridPosition(x, X, Y, Z);
+    getGrid2GridPosition(x, time, X, Y, Z);
 
     double t = getGrid2GridTIme(time);
 
@@ -305,7 +367,7 @@ scalar Grid2GridWithCurrent::pExcess
 ) const
 {
     double X, Y, Z;
-    getGrid2GridPosition(x, X, Y, Z);
+    getGrid2GridPosition(x, time, X, Y, Z);
 
     double t = getGrid2GridTIme(time);
 
@@ -339,7 +401,7 @@ vector Grid2GridWithCurrent::U
 ) const
 {
     double X, Y, Z;
-    getGrid2GridPosition(x, X, Y, Z);
+    getGrid2GridPosition(x, time, X, Y, Z);
 
     double t = getGrid2GridTIme(time);
 
