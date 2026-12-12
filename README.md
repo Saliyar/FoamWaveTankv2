@@ -98,7 +98,7 @@ The openfoam.org versions of OpenFOAM are not supported.
 
 ## Optional: gravity models of fluxinator
 
-The solvers `waveIsoFoam`, `waveIsoFoamSWENSE`, `floatStepper` and `floatStepperWaveIsoFoam` can use the
+The solvers `waveIsoFoam`, `waveIsoFoamSWENSE`, `floatStepperSWENSE`, `floatStepper` and `floatStepperWaveIsoFoam` can use the
 gravity models of [fluxinator](https://github.com/isoAdvector/fluxinator). This is optional: without it the
 solvers are built and behave as before.
 
@@ -153,6 +153,7 @@ Copy a tutorial to a working folder and run `./Allrun` there (`./Allclean` reset
 | `tutorials/CurrentWithProfile` | `waveIsoFoam` | a current without waves (constant, depth-varying or parabolic profile) | -- |
 | `tutorials/floatStepperWaveIsoFoam` | `floatStepperWaveIsoFoam` | a box moored with MoorDyn v2 in regular waves (about 5 min on one core) | -- |
 | `tutorials/floatStepperWaveIsoFoam_stiffnessMatrix` | `floatStepperWaveIsoFoam` | the same box with a linear 6x6 mooring stiffness matrix derived from the MoorDyn file; `Allrun` derives C, runs the C-matrix and MoorDyn cases side by side and plots the comparison (about 20 min on two cores); see its `README.md` | -- |
+| `tutorials/floatStepperSWENSE` | `floatStepperSWENSE` | the moored box with SWENSE: incident Stokes II wave from the theory, FloatStepper body motion, coarse free-surface mesh (about 15 min on one core); see its `README.md` | fluxinator (default build) |
 | `tutorials/postProcessingScript` | MATLAB | wave comparison, spectra, peak statistics | -- |
 
 The HOS file is produced by HOS-NWT ([repository](https://gitlab.com/lheea/HOS-NWT)) and is not part of

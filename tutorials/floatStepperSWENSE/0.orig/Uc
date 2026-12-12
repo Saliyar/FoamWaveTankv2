@@ -1,0 +1,61 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  =========                 |
+  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+   \\    /   O peration     |
+    \\  /    A nd           |
+     \\/     M anipulation  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       volVectorField;
+    location    "0";
+    object      Uc;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+dimensions      [0 1 -1 0 0 0 0];
+
+internalField   uniform (0 0 0);
+
+boundaryField
+{
+    inlet
+    {
+        type fixedValue;
+        value uniform (0 0 0);
+    }
+    outlet
+    {
+        type fixedValue;
+        value uniform (0 0 0);
+    }
+    bottom
+    {
+        type fixedValue;
+        value uniform (0 0 0);
+    }
+    atmosphere
+    {
+        type            pressureInletOutletVelocity;
+        phi             phiComp;
+        value           uniform (0 0 0);
+    }
+    box
+    {
+        // bodyState <floater name>: the wall moves with the end-of-step velocity of FloatStepper (required)
+        type swenseBodyVelocity;
+        exactWallFlux true;
+        bodyState box;
+        value uniform (0 0 0);
+    }
+    wall1
+    {
+        type            empty;
+    }
+    wall2
+    {
+        type            empty;
+    }
+}

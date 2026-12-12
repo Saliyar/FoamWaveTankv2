@@ -1,0 +1,58 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  =========                 |
+  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+   \\    /   O peration     |
+    \\  /    A nd           |
+     \\/     M anipulation  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      dynamicMeshDict;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+// FloatStepper body motion: surge, heave and pitch free, four MoorDyn v2 lines.
+// The mesh moves rigidly within innerDistance of the box and is at rest beyond outerDistance.
+
+dynamicFvMesh   dynamicPointDisplacementFvMesh;
+
+solvers
+{
+    box
+    {
+        motionSolverLibs ( floaterMotion );
+
+        motionSolver    floaterMeshMotionSolver;
+
+        floaterMeshMotionSolverCoeffs
+        {
+            patches         (box);
+            innerDistance   0.075;
+            outerDistance   0.4;
+
+            linDirs         (1 0 1);
+            rotDirs         (0 1 0);
+            addedMassModel  pisoAddedMass;
+            MaddUpdateFreq  1;
+
+            restraints
+            {
+                moorDynR2_body
+                {
+                    floaterMotionRestraint  moorDynR2;
+                    couplingMode        "BODY";
+                    inputFile           "Mooring/lines_v2_bodyC.txt";
+                    vtkPrefix           "mdv2_body";
+                    writeMooringVTK     false;
+                    vtkStartTime        0;
+                    outerCorrector      1;
+                }
+            }
+        }
+    }
+}
+
+// ************************************************************************* //

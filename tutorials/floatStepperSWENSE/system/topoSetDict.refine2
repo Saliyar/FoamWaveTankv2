@@ -1,0 +1,6 @@
+FoamFile { version 2.0; format ascii; class dictionary; object topoSetDict; }
+// Refinement step 2 of 4 (x and z halved in the cells of the set "refine")
+actions (
+  { name refine; type cellSet; action new; source boxToCell; box (-10 -1 -0.0750) (10 1 0.1050); }
+  { name refine; type cellSet; action add; source boxToCell; box (-0.4500 -1 -0.3600) (0.4500 1 0.3400); }
+);

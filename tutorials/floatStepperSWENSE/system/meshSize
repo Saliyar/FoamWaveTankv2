@@ -1,0 +1,5 @@
+FoamFile { version 2.0; format ascii; class dictionary; object meshSize; }
+// AR1 base mesh: every cell about 0.13 m x 0.13 m (box band = draft + freeboard = 0.1316 m)
+nxCells 18;  nxBox 2;  nz_L1A5 2;  nz_L2A4 1;  nz_Box 1;
+gradeL 1;  gradeR 1;
+zL2 -0.2102;  zA4 0.1846;

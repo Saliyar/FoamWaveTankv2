@@ -1,0 +1,19 @@
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    object      topoSetDict;
+}
+
+// SWENSE body zone (waveProperties plainBodyZone): the cells around the box, |x| < 0.5 m, below z = 0.1118 m
+actions
+(
+    {
+        name    bodyZone;
+        type    cellZoneSet;
+        action  new;
+        source  boxToCell;
+        box     (-0.5 -1 -0.5) (0.5 1 0.1118);
+    }
+);

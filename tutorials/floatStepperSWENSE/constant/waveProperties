@@ -1,0 +1,110 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  =========                 |
+  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+   \\    /   O peration     |
+    \\  /    A nd           |
+     \\/     M anipulation  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "constant";
+    object      waveProperties;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+// SWENSE: Stokes II incident wave (H 0.1195 m, T 1.993 s, depth 0.5 m), settings as used for waveIsoFoamSWENSE
+externalForcing waveTheoryForcing;
+airFill         air2air;
+incidentPressureContinuous water;
+zoneFixedPoint  true;
+zoneFixedPointLamOld true;
+
+incidentNoResetSource true;
+alphaHExact     true;
+limitedClosure  true;
+limitedClosureRatio 2;
+plainBodyZone   bodyZone;
+// Stokes II is a second-order theory: at this steepness (H/L = 0.03) its
+// free-surface residual is 13 % of omega*H/2, above the solver default of 0.005.
+// The check is there to catch wrong wave input; 0.2 accepts Stokes II here.
+incidentResidualMax 0.2;
+seaLevel        0;
+// Start-up ramp of the incident wave (s)
+rampTsoft       3;
+relaxationNames ();
+
+// The incident wave reads the block inlet (its rampTime is not used; rampTsoft above is)
+inlet
+{
+    alpha           alpha.water;
+
+    waveModel       StokesII;
+
+    nPaddle         1;
+
+    waveHeight      0.1195;
+
+    waveAngle       0.0;
+
+    rampTime        3.0;
+
+    activeAbsorption yes;
+
+    wavePeriod      1.993;
+}
+
+outlet
+{
+    alpha           alpha.water;
+
+    waveModel       shallowWaterAbsorption;
+
+    nPaddle         1;
+}
+
+waveTheoryForcingCoeffs
+{
+    waveType        StokesIIIncident;
+    waveDict        inlet;
+    Tsoft           0;
+}
+
+farfieldCoeffs
+{
+    zCutOff             0.5;
+    relaxationZone
+    {
+        updateTolerance     1e-10;
+        farfieldPatchNames  (inlet outlet);
+        farfieldDistances   (1.0 1.0);
+        blendingDistances   (1.0 1.0);
+        spatialExponent     3.5;
+    }
+    Air2Air
+    {
+        order           3;
+        fastTables      yes;
+        pressureModel   linear;
+        verbose         yes;
+        cutoff          auto;
+        cutoffC         1;
+        source          theory;
+        nModes          64;
+        rhoAir          1;
+    }
+}
+
+// SWENSE boundary wave blocks: no ramp
+inletCoeffs
+{
+    rampTime    0;
+    wind        (0 0 0);
+}
+outletCoeffs
+{
+    rampTime    0;
+    wind        (0 0 0);
+}

@@ -1,0 +1,46 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  =========                 |
+  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+   \\    /   O peration     |
+    \\  /    A nd           |
+     \\/     M anipulation  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "0/uniform";
+    object      floaters;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+// Box 0.2 m x 0.2 m x 0.1316 m, mass 3.148 kg, at rest
+
+box
+{
+    centreOfRotation ( 0 0 -0.0126 );
+
+    orientation     ( 1 0 0 0 1 0 0 0 1 );
+
+    velocity        ( 0 0 0 );
+
+    acceleration    ( 0 0 0 );
+
+    angularVelocity ( 0 0 0 );
+
+    angularAcceleration ( 0 0 0 );
+
+    mass            3.148;
+
+    centreOfMass    $centreOfRotation;
+
+    momentOfInertia ( 0.015 0 0 0.0167 0 0.021 );
+
+    initialCentreOfRotation $centreOfRotation;
+
+    initialOrientation $orientation;
+
+    initialCentreOfMass $initialCentreOfRotation;
+}
+
+// ************************************************************************* //

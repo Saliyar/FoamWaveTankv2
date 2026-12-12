@@ -1,0 +1,67 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+  =========                 |
+  \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox
+   \\    /   O peration     |
+    \\  /    A nd           |
+     \\/     M anipulation  |
+\*---------------------------------------------------------------------------*/
+FoamFile
+{
+    version     2.0;
+    format      ascii;
+    class       dictionary;
+    location    "system";
+    object      fvSchemes;
+}
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+
+ddtSchemes
+{
+    default          Euler;
+}
+gradSchemes
+{
+    default          Gauss linear;
+}
+divSchemes
+{
+    div(rhoPhi,U)    Gauss limitedLinearV 1;
+    div(((rho*nuEff)*dev2(T(grad(U))))) Gauss linear;
+    // The complementary velocity Uc uses the schemes of U
+    div(rhoPhi,Uc)   Gauss limitedLinearV 1;
+    div(((rho*nuEff)*dev2(T(grad(Uc))))) Gauss linear;
+    default          Gauss linear;
+}
+laplacianSchemes
+{
+    default          Gauss linear corrected;
+}
+interpolationSchemes
+{
+    default          linear;
+}
+snGradSchemes
+{
+    default          corrected;
+}
+wallDist
+{
+    method meshWave;
+}
+fluxRequired
+{
+    default          no;
+    p_rgh;
+    pc;
+    pcorr;
+    alpha.water;
+}
+
+// Geometric gravity model of fluxinator (built by ./Allwmake of FoamWaveTankv2 unless FLUXINATOR=no)
+interfaceForces
+{
+    gravity
+    {
+        model           geometric;
+    }
+}

@@ -1,0 +1,26 @@
+#!/bin/sh
+cd ${0%/*} || exit 1                        # Run from this directory
+. $WM_PROJECT_DIR/bin/tools/RunFunctions    # Tutorial run functions
+
+touch floatStepperSWENSE.foam
+restore0Dir
+
+# Base mesh (0.13 m cells), then four refinement steps: the free-surface band
+# twice over the whole tank, the region around the box four times (8 mm cells)
+runApplication blockMesh
+for i in 1 2 3 4
+do
+    runApplication -s $i topoSet -dict system/topoSetDict.refine$i
+    runApplication -s $i refineMesh -dict system/refineMeshDict -overwrite
+done
+
+# Cell zone around the box for the SWENSE closure (waveProperties plainBodyZone)
+runApplication -s bodyZone topoSet -dict system/topoSetDict.bodyZone
+
+# Run case (serial, about 15 min)
+runApplication $(getApplication)
+
+# Surge, heave (m) and pitch (deg) of the box against time
+python3 plotMotion.py > log.plotMotion 2>&1 || echo "plotMotion.py did not run (needs python3 with numpy); see README.md"
+
+#------------------------------------------------------------------------------

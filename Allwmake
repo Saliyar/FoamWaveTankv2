@@ -362,7 +362,7 @@ fi
 
 # A solver built earlier without fluxinator (or with it, when it is now off)
 # is not recompiled by wmake, because only the environment changed: clean it.
-for d in $WAVES_SOL/waveIsoFoam $WAVES_SOL/waveIsoFoamSWENSE \
+for d in $WAVES_SOL/waveIsoFoam $WAVES_SOL/waveIsoFoamSWENSE $WAVES_SOL/floatStepperSWENSE \
          $WAVES_SOL/floatStepperWaveIsoFoam/applications/floatStepper \
          $WAVES_SOL/floatStepperWaveIsoFoam/applications/floatStepperPlain
 do
@@ -432,6 +432,23 @@ then
     fi
 else
     echo "WARNING: floatStepperWaveIsoFoam directory not found"
+fi
+
+## FLOAT STEPPER WITH SWENSE
+# floatStepperSWENSE: the SWENSE fluid step of waveIsoFoamSWENSE with the body
+# motion of FloatStepper. Needs the FloatStepper libraries built above.
+echo ""
+echo "====================================="
+echo "    COMPILE FLOATSTEPPERSWENSE"
+echo "====================================="
+if [ -f "$FOAM_USER_LIBBIN/libfloaterMotion.so" ] && [ -f "$FOAM_USER_LIBBIN/libaddedMass.so" ] \
+&& [ -f "$FOAM_USER_LIBBIN/libswenseWaveTank_dyn.so" ]
+then
+    export FLOATSTEPPER_SRC=$WAVES_DIR/applications/solvers/floatStepperWaveIsoFoam/src
+    export FOAM_USER_LIBBIN_FS=$FOAM_USER_LIBBIN
+    ( cd $WAVES_SOL/floatStepperSWENSE; wmake )
+else
+    echo "WARNING: FloatStepper or SWENSE libraries not found, skipping floatStepperSWENSE"
 fi
 
 # Compile MoorDyn restraints for sixDoFRigidBodyMotion (waveFoam, waveIsoFoam)
