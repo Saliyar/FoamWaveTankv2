@@ -503,7 +503,6 @@ do
 done
 
 # Compile the setWaveField and account for the inclusion of lwaveModels (IHFoam) as of 2012-ESI
-# Note: GABC disabled for v2606+ due to C++ compatibility issues
 if [ "$OFPLUSBRANCH" -eq "1" ]
 then
     if [ "$WM_PROJECT_VERSION_NUMBER" -lt 1812 ]
@@ -512,11 +511,8 @@ then
     elif [ "$WM_PROJECT_VERSION_NUMBER" -lt 2012 ]
     then
         ln -s -f optionsPre2012 $WAVES_PRE/setWaveField/Make/options
-    elif [ "$WM_PROJECT_VERSION_NUMBER" -lt 2606 ]
-    then
-        ln -s -f options2012 $WAVES_PRE/setWaveField/Make/options
     else
-        ln -s -f optionsNonGABC $WAVES_PRE/setWaveField/Make/options
+        ln -s -f options2012 $WAVES_PRE/setWaveField/Make/options
     fi
 else
     ln -s -f optionsNonGABC $WAVES_PRE/setWaveField/Make/options

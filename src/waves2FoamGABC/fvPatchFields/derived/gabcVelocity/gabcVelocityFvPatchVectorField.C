@@ -102,7 +102,7 @@ gabcVelocityFvPatchVectorField
     const gabcVelocityFvPatchVectorField& pivpvf
 )
 :
-    directionMixedFvPatchVectorField(pivpvf),
+    directionMixedFvPatchVectorField(pivpvf, pivpvf.internalField()),
     phiName_(pivpvf.phiName_),
     isZeroVorticity_(pivpvf.isZeroVorticity_),
     phip_(pivpvf.phip_),
