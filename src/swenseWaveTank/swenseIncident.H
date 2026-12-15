@@ -189,6 +189,26 @@ class swenseIncident
         scalarList sfFaceW_;
         mutable scalarList sfPsiA_;
 
+        // streamFluxFast (waveProperties, default off): the wave models are evaluated at the nodes of the x-z grid
+        // only; the values at the cell and boundary face centres are 4 x 4 Lagrange interpolations of them. No face
+        // velocity UfInc (the flux comes from psi).
+        bool sfFast_;
+        pointField sfPts_;                  // water nodes
+        labelList sfAirIx_, sfAirIy_, sfAirIz_;     // Air2Air table rows of the air nodes
+        scalarField sfEtaG_, sfPExG_;       // Grid2Grid values at the water nodes
+        vectorField sfUG_;
+        labelList sfPIx_;                   // per flat point: first x node and weights
+        scalarList sfPWx_;
+        scalarField pExSPt_, pAPt_;         // per flat point: pExcess on the surface, Air2Air pressure
+        vectorField UAPt_;                  // per flat point: Air2Air velocity, wave frame
+
+        void setupFast();
+        void evaluateFast(const scalar t);
+
+        // Last result of exactAlpha() and its time (static mesh only)
+        mutable autoPtr<volScalarField> exactA_;
+        mutable scalar exactT_{-1e300};
+
         void buildStreamGrid(std::vector<point>& pts);
         dictionary a2aDict_;
         PtrList<Air2AirWrapper> airLev_;
@@ -324,8 +344,11 @@ public:
 
         bool streamFlux() const { return streamFlux_; }
 
+        bool streamFluxFast() const { return sfFast_; }
+
         // Volume flux of the incident field at the time of evaluate(), divergence-free to round-off in every cell
-        void streamFlux(surfaceScalarField& phiI) const;
+        // alphaI: the points of wet cells take the water value (see swenseStreamFlux.C)
+        void streamFlux(surfaceScalarField& phiI, const volScalarField& alphaI) const;
 
         //- Momentum blend of the incident fields at the time of the last
         //  evaluate(), with the incident volume fraction alphaI (spec steps

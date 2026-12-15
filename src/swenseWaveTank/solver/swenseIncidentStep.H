@@ -20,7 +20,7 @@
     const surfaceScalarField rRhoIf("rRhoIf", 1.0/linearInterpolate(rhoI));
 
     // Raw incident flux (step 1c)
-    const surfaceScalarField phiRaw("phiRaw", incident.UfInc() & mesh.Sf());
+    surfaceScalarField phiRaw("phiRaw", incident.UfInc() & mesh.Sf());
 
     // 1d: density-weighted projection, eq. (31):
     //   sum_f (1/rhoI_f) snGrad(psi)_f |Sf| = sum_f phiRaw_f,
@@ -56,9 +56,25 @@
     // equation; the cell velocity takes the same correction as after the projection
     if (incident.streamFlux())
     {
-        incident.streamFlux(phiInc);
+        incident.streamFlux(phiInc, alphaI);
+        if (incident.streamFluxFast())
+        {
+            phiRaw = phiInc;    // no raw face velocity; the cell velocity stays the blend
+        }
+        else
+        {
         const surfaceScalarField dPhiI("dPhiI", phiRaw - phiInc);
-        incident.UIncRW() -= fvc::reconstruct(dPhiI/rRhoIf)/rhoI;
+        // streamFluxU (controlDict, test switch): 0 density-weighted as after the projection, 1 unweighted, 2 none (default)
+        const label sfU = runTime.controlDict().lookupOrDefault<label>("streamFluxU", 2);
+        if (swenseLogNow)
+        {
+            const volVectorField dU0("dU0", fvc::reconstruct(dPhiI/rRhoIf)/rhoI), dU1("dU1", fvc::reconstruct(dPhiI));
+            Info<< "SFU max|UInc raw| " << gMax(mag(incident.UInc().primitiveField())()) << "  max|dU weighted| "
+                << gMax(mag(dU0.primitiveField())()) << "  max|dU unweighted| " << gMax(mag(dU1.primitiveField())()) << endl;
+        }
+        if (sfU == 0) incident.UIncRW() -= fvc::reconstruct(dPhiI/rRhoIf)/rhoI;
+        else if (sfU == 1) incident.UIncRW() -= fvc::reconstruct(dPhiI);
+        }
     }
     else
     for (label nonOrth = 0; nonOrth <= psiNonOrth; ++nonOrth)

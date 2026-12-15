@@ -362,9 +362,20 @@ Foam::swenseIncident::swenseIncident
             << "streamFlux needs a Grid2Grid wave, airFill air2air, no Tsoft ramp and a static mesh" << exit(FatalIOError);
     }
 
+    sfFast_ = streamFlux_ && wp.lookupOrDefault<bool>("streamFluxFast", false);
+    if (sfFast_ && (!alphaHExact(mesh.thisDb()) || pContinuous_ == "air"))
+    {
+        FatalIOErrorInFunction(wp)
+            << "streamFluxFast needs alphaHExact true and incidentPressureContinuous off or water" << exit(FatalIOError);
+    }
+
     buildPointTables();
 
-    if (g2g_)
+    if (sfFast_)
+    {
+        setupFast();
+    }
+    else if (g2g_)
     {
         // [option A] stored spline basis of all points, once
         g2g_->setupPoints(pts_);
@@ -404,6 +415,7 @@ void Foam::swenseIncident::buildPointTables()
 
     forAll(Cf, facei)
     {
+        if (sfFast_) break;
         pts.push_back(Cf[facei]);
     }
 
@@ -418,7 +430,14 @@ void Foam::swenseIncident::buildPointTables()
     }
 
     offPsi_ = label(pts.size());
-    if (streamFlux_) buildStreamGrid(pts);
+    if (sfFast_)
+    {
+        std::vector<point> nodes;
+        buildStreamGrid(nodes);
+        sfPts_.setSize(label(nodes.size()));
+        forAll(sfPts_, i) sfPts_[i] = nodes[i];
+    }
+    else if (streamFlux_) buildStreamGrid(pts);
 
     const label n = label(pts.size());
 
@@ -465,7 +484,7 @@ void Foam::swenseIncident::buildPointTables()
     Info<< "SWENSE point tables: " << n << " points, " << etaRows.size()
         << " distinct (x, y) for eta" << endl;
 
-    if (air_.valid())
+    if (air_.valid() && !sfFast_)
     {
         airTables(air_());
     }
@@ -627,6 +646,10 @@ Foam::scalar Foam::swenseIncident::waterPContinuous
     }
 
     const scalar eta = etaAt(ip, t);
+    if (sfFast_)
+    {
+        return pw - (rhoWater_*(pExSPt_[ip] - magG_*eta) + rhoAir_*magG_*eta);
+    }
     point xs(pts_[ip]);
     xs.z() = refPos_.z() + eta;
 
@@ -680,6 +703,12 @@ Foam::vector Foam::swenseIncident::airUP
     {
         p = airPContinuous(ip, -rhoAir_*magG_*zw);
         return vector::zero;
+    }
+
+    if (sfFast_)
+    {
+        p = pAPt_[ip] - rhoAir_*magG_*zw;
+        return toMesh(UAPt_[ip]);
     }
 
     vector Uw;
@@ -968,6 +997,12 @@ bool Foam::swenseIncident::alphaHExact(const objectRegistry& db)
 Foam::tmp<Foam::volScalarField>
 Foam::swenseIncident::exactAlpha(const scalar t) const
 {
+    // Same time on a static mesh: the relaxation target and the exact reset ask for the same field
+    if (exactA_.valid() && exactT_ == t && !mesh_.dynamic())
+    {
+        return tmp<volScalarField>(new volScalarField("alphaExact", exactA_()));
+    }
+
     tmp<volScalarField> talpha
     (
         new volScalarField
@@ -988,6 +1023,18 @@ Foam::swenseIncident::exactAlpha(const scalar t) const
     {
         const scalar Tsoft = swenseRamp::Tsoft(mesh_.thisDb());
         const scalar f = Tsoft > 0 ? swenseRamp::factor(Tsoft, t) : 1.0;
+        if (sfFast_ && etaTime_ == t)
+        {
+            forAll(P, pi)
+            {
+                const scalar* wx = &sfWx_[4*pi];
+                const label ix = sfIx_[pi];
+                scalar eta = 0;
+                for (label m = 0; m < 4; ++m) eta += wx[m]*sfEtaG_[(ix + m)*sfNzW_];
+                d[pi] = P[pi].z() - eta;
+            }
+        }
+        else
         forAll(P, pi)
         {
             d[pi] = P[pi].z() - f*ext_.eta(P[pi], t);
@@ -1050,6 +1097,12 @@ Foam::swenseIncident::exactAlpha(const scalar t) const
                   : 0.0;
             }
         }
+    }
+
+    if (!mesh_.dynamic())
+    {
+        exactA_.reset(new volScalarField("alphaExactLast", alpha));
+        exactT_ = t;
     }
 
     return talpha;
@@ -1209,7 +1262,12 @@ void Foam::swenseIncident::evaluate(const scalar t)
         }
     }
 
-    if (g2g_)
+    if (sfFast_)
+    {
+        evaluateFast(t);
+        fastEval_ = true;
+    }
+    else if (g2g_)
     {
         // [option A] Grid2Grid eta, U and pExcess at all stored points, once per step
         g2g_->evaluatePoints(t, etaPt_, UPt_, pExPt_);
@@ -1347,6 +1405,8 @@ void Foam::swenseIncident::blend(const volScalarField& alphaI)
         }
     }
 
+    if (!sfFast_)
+    {
     // Faces (step 1c): a_f is the linear face value of gamma
     const surfaceScalarField af("afI", linearInterpolate(gamma));
 
@@ -1369,6 +1429,7 @@ void Foam::swenseIncident::blend(const volScalarField& alphaI)
                 blendFace(ip, t, ab[facei]);
             ++ip;
         }
+    }
     }
 
     if (!log_)

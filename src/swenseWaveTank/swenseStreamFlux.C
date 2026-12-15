@@ -11,8 +11,13 @@
   grid; psi = 0 on the bottom, so the bottom flux is zero.
   Air:   psi of the Air2Air modes plus c(x, t), which makes psi continuous at
   z = eta(x, t). c is constant in x when water and air have the same normal
-  velocity at the surface. A cut face then gets the flux of its wet and its
-  dry part without a volume fraction.
+  velocity at the surface.
+
+  VoF has one velocity per face, and the water passing a cut face is this
+  velocity times the wet fraction. A cut face must therefore carry the water
+  velocity, not the mean of water and air (which often moves the other way).
+  All points of a cell with alphaI > 1e-3 take the water value (continued above
+  the surface); the mismatch goes to the first faces in the air.
 
   The x nodes are multiples of the spacing in the wave frame, so all
   processors use the same nodes and find the same psi at shared points.
@@ -21,6 +26,7 @@
 #include "swenseIncident.H"
 #include "Grid2Grid.H"
 #include "IOdictionary.H"
+#include "syncTools.H"
 
 namespace
 {
@@ -101,18 +107,22 @@ void Foam::swenseIncident::buildStreamGrid(std::vector<point>& pts)
 }
 
 
-void Foam::swenseIncident::streamFlux(surfaceScalarField& phiI) const
+void Foam::swenseIncident::streamFlux(surfaceScalarField& phiI, const volScalarField& alphaI) const
 {
     const label nx = sfNx_, nw = sfNzW_, na = sfNzA_;
+
+    const vectorField& UG = sfFast_ ? sfUG_ : UPt_;
+    const scalarField& etaG = sfFast_ ? sfEtaG_ : etaPt_;
+    const label offG = sfFast_ ? 0 : offPsi_;
 
     // Water stream function at the nodes, surface height per column
     scalarList psiW(nx*nw), etaN(nx);
     scalarList u(nw);
     for (label i = 0; i < nx; ++i)
     {
-        const label o = offPsi_ + i*nw;
-        for (label j = 0; j < nw; ++j) u[j] = toWave(UPt_[o + j]).x();
-        etaN[i] = etaPt_[o];
+        const label o = offG + i*nw;
+        for (label j = 0; j < nw; ++j) u[j] = toWave(UG[o + j]).x();
+        etaN[i] = etaG[o];
         scalar* p = &psiW[i*nw];
         p[0] = 0;
         p[1] = sfDz_/24*(9*u[0] + 19*u[1] - 5*u[2] + u[3]);
@@ -127,17 +137,6 @@ void Foam::swenseIncident::streamFlux(surfaceScalarField& phiI) const
     air_->solver().streamGrid(xs, zs, sfPsiA_);
 
     scalar cMin = GREAT, cMax = -GREAT;
-    const bool debugStream = mesh_.time().controlDict().lookupOrDefault<bool>("streamFluxDebug", false);
-    if (log_ && debugStream)
-    {
-        const label i = nx/2;
-        for (label j = 2; j < na - 1; j += 6)
-        {
-            const vector v = air_->solver().velocity(xs[i], 0, zs[j]), vw = toWave(UPt_[offPsi_ + i*nw + min(label(std::round((zs[j] + seaLevel_ - sfZb_)/sfDz_)), nw - 1)]);
-            Pout<< "SFAIR " << tNow_ << " x " << xs[i] << " z " << zs[j] << " u " << v.x() << " dpsi/dz " << (sfPsiA_[i*na+j+1] - sfPsiA_[i*na+j-1])/(2*sfDz_)
-                << " w " << v.z() << " -dpsi/dx " << -(sfPsiA_[(i+1)*na+j] - sfPsiA_[(i-1)*na+j])/(2*sfDx_) << " water u w " << vw.x() << ' ' << vw.z() << nl;
-        }
-    }
     for (label i = 0; i < nx; ++i)
     {
         scalar w[4], a = 0, b = 0;
@@ -154,12 +153,21 @@ void Foam::swenseIncident::streamFlux(surfaceScalarField& phiI) const
         const scalar c = a - b;
         cMin = min(cMin, c);
         cMax = max(cMax, c);
-        if (log_ && debugStream) Pout<< "SFDBG " << tNow_ << ' ' << xs[i] << ' ' << etaN[i] << ' ' << a << ' ' << b << nl;
         for (label j = 0; j < na; ++j) sfPsiA_[i*na + j] += c;
     }
 
     // Mesh points: water below the surface, air above it
     const pointField& mp = mesh_.points();
+    boolList wetPt(mp.size(), false);
+    forAll(alphaI, celli)
+    {
+        if (alphaI[celli] > 1e-3)
+        {
+            for (const label p : mesh_.cellPoints()[celli]) wetPt[p] = true;
+        }
+    }
+    syncTools::syncPointList(mesh_, wetPt, orEqOp<bool>(), false);
+
     scalarField psi(mp.size());
     forAll(psi, i)
     {
@@ -168,7 +176,7 @@ void Foam::swenseIncident::streamFlux(surfaceScalarField& phiI) const
         scalar eta = 0;
         for (label m = 0; m < 4; ++m) eta += wx[m]*etaN[ix + m];
 
-        const bool wet = mp[i].z() <= eta;
+        const bool wet = mp[i].z() <= eta || (wetPt[i] && mp[i].z() <= seaLevel_ + sfBand_);
         const label nz = wet ? nw : na, iz = wet ? sfIzW_[i] : sfIzA_[i];
         const scalar* wz = wet ? &sfWzW_[4*i] : &sfWzA_[4*i];
         const scalarList& g = wet ? psiW : sfPsiA_;
@@ -202,6 +210,121 @@ void Foam::swenseIncident::streamFlux(surfaceScalarField& phiI) const
         // c varies in x only by the mismatch of the normal velocities of water and air at the surface
         Info<< "SWENSE streamFlux: spread of the surface offset c(x) " << returnReduce(cMax, maxOp<scalar>()) - returnReduce(cMin, minOp<scalar>())
             << " m2/s, max|psi| " << gMax(mag(psi)()) << " m2/s" << endl;
+    }
+}
+
+
+void Foam::swenseIncident::setupFast()
+{
+    g2g_->setupPoints(sfPts_);
+    sfEtaG_.setSize(sfPts_.size(), 0.0);
+    sfPExG_.setSize(sfPts_.size(), 0.0);
+    sfUG_.setSize(sfPts_.size(), vector::zero);
+
+    // Air2Air rows of the air nodes
+    const label na = sfNx_*sfNzA_;
+    scalarList xs(na), ys(na, 0.0), zs(na);
+    for (label i = 0; i < sfNx_; ++i)
+    {
+        for (label j = 0; j < sfNzA_; ++j)
+        {
+            xs[i*sfNzA_ + j] = (sfI0_ + i)*sfDx_;
+            zs[i*sfNzA_ + j] = sfZa_ + j*sfDz_ - seaLevel_;
+        }
+    }
+    air_->solver().buildTables(xs, ys, zs, sfAirIx_, sfAirIy_, sfAirIz_);
+
+    const label n = pts_.size();
+    sfPIx_.setSize(n);
+    sfPWx_.setSize(4*n);
+    forAll(pts_, ip)
+    {
+        sfPIx_[ip] = lagrange4(toWave(pts_[ip] - refPos_).x()/sfDx_ - sfI0_, sfNx_, &sfPWx_[4*ip]);
+    }
+
+    etaPt_.setSize(n, 0.0);
+    pExPt_.setSize(n, 0.0);
+    UPt_.setSize(n, vector::zero);
+    pExSPt_.setSize(n, 0.0);
+    pAPt_.setSize(n, 0.0);
+    UAPt_.setSize(n, vector::zero);
+}
+
+
+void Foam::swenseIncident::evaluateFast(const scalar t)
+{
+    const label nx = sfNx_, nw = sfNzW_, na = sfNzA_;
+
+    g2g_->evaluatePoints(t, sfEtaG_, sfUG_, sfPExG_);
+
+    vectorField UA(nx*na);
+    scalarField pA(nx*na);
+    forAll(UA, k) air_->solver().flowTables(sfAirIx_[k], sfAirIy_[k], sfAirIz_[k], UA[k], pA[k]);
+
+    // Excess pressure on the surface, per column
+    scalarList pS(nx);
+    for (label i = 0; i < nx; ++i)
+    {
+        scalar w[4];
+        const label k = lagrange4((sfEtaG_[i*nw] - sfZb_)/sfDz_, nw, w);
+        pS[i] = 0;
+        for (label m = 0; m < 4; ++m) pS[i] += w[m]*sfPExG_[i*nw + k + m];
+    }
+
+    // Points: water up to the band above the sea level, air down to the band below it; a point further off takes the
+    // value at the edge of the band (the blend uses water only where alphaI > 0 and air only where alphaI < 1)
+    const scalar zW = seaLevel_ + sfBand_, zA = seaLevel_ - sfBand_;
+    forAll(pts_, ip)
+    {
+        const scalar* wx = &sfPWx_[4*ip];
+        const label ix = sfPIx_[ip];
+        const scalar z = pts_[ip].z();
+
+        scalar eta = 0, ps = 0;
+        for (label m = 0; m < 4; ++m)
+        {
+            eta += wx[m]*sfEtaG_[(ix + m)*nw];
+            ps += wx[m]*pS[ix + m];
+        }
+        etaPt_[ip] = eta;
+        pExSPt_[ip] = ps;
+
+        scalar wz[4];
+        {
+            const label k = lagrange4((min(z, zW) - sfZb_)/sfDz_, nw, wz);
+            vector u(Zero);
+            scalar p = 0;
+            for (label m = 0; m < 4; ++m)
+            {
+                for (label l = 0; l < 4; ++l)
+                {
+                    const scalar w = wx[m]*wz[l];
+                    const label q = (ix + m)*nw + k + l;
+                    u += w*sfUG_[q];
+                    p += w*sfPExG_[q];
+                }
+            }
+            UPt_[ip] = u;
+            pExPt_[ip] = p;
+        }
+        if (z >= zA)
+        {
+            const label k = lagrange4((z - sfZa_)/sfDz_, na, wz);
+            vector u(Zero);
+            scalar p = 0;
+            for (label m = 0; m < 4; ++m)
+            {
+                for (label l = 0; l < 4; ++l)
+                {
+                    const scalar w = wx[m]*wz[l];
+                    const label q = (ix + m)*na + k + l;
+                    u += w*UA[q];
+                    p += w*pA[q];
+                }
+            }
+            UAPt_[ip] = u;
+            pAPt_[ip] = p;
+        }
     }
 }
 
