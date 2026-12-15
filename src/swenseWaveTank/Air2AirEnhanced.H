@@ -182,6 +182,10 @@ public:
     void streamGrid(const scalarList& x, const scalarList& z, scalarList& psi) const;
 
     int getNt() const { return nt_; }
+
+    //- Time interpolation of update() as weights of six records: value(t) = sum_i w[i] record(i0 + i).
+    //  Same window and spline as Grid2Grid (nRec records of spacing dt). Returns i0
+    static int recordWeights(scalar t, scalar dt, int nRec, scalar* w);
     scalar getDt() const { return dt_*std::sqrt(h_/g_); }   // [s]
     int getOrder() const { return order_; }
     scalar kCut() const { return kcut_/h_; }                 // [1/m]

@@ -528,6 +528,33 @@ void Air2AirEnhanced::update(scalar t)
 }
 
 
+int Air2AirEnhanced::recordWeights(scalar t, scalar dt, int nRec, scalar* w)
+{
+    int i0 = int(std::ceil(std::max(t, scalar(0))/dt)) - nBandRecords;
+    i0 = std::min(std::max(i0, 0), nRec - nSaveRecords);
+
+    scalar tau[6];
+    for (int j = 0; j < 6; ++j) tau[j] = (i0 + j)*dt;
+    const scalar kv[10] = {tau[0], tau[0], tau[0], tau[0], tau[2], tau[3], tau[5], tau[5], tau[5], tau[5]};
+
+    scalar M[6][6], Minv[6][6], dB[6], Bt[6];
+    for (int i = 0; i < 6; ++i)
+    {
+        scalar B[6];
+        bsplBasis(kv, tau[i], B, dB);
+        for (int j = 0; j < 6; ++j) M[i][j] = B[j];
+    }
+    invert6(M, Minv);
+    bsplBasis(kv, t, Bt, dB);
+    for (int i = 0; i < 6; ++i)
+    {
+        w[i] = 0;
+        for (int j = 0; j < 6; ++j) w[i] += Minv[j][i]*Bt[j];
+    }
+    return i0;
+}
+
+
 void Air2AirEnhanced::setTheory
 (
     scalar h,

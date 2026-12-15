@@ -153,7 +153,7 @@ swenseIncident incident(mesh, externalWave(), rho1, rho2);
 // Wave models at the start time: eta for the initial alphaI and alphaH, and
 // the water and air fields for the initial incident step at the end of this
 // file
-externalWave->step();
+if (!incident.tableOn()) { externalWave->step(); }
 incident.evaluate(runTime.value());
 
 // Incident flux (projected, spec step 1d): the flux of the alphaI transport

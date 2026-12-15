@@ -27,6 +27,7 @@
 #include "Grid2Grid.H"
 #include "IOdictionary.H"
 #include "syncTools.H"
+#include "OSspecific.H"
 
 namespace
 {
@@ -255,7 +256,37 @@ void Foam::swenseIncident::evaluateFast(const scalar t)
 {
     const label nx = sfNx_, nw = sfNzW_, na = sfNzA_;
 
-    g2g_->evaluatePoints(t, sfEtaG_, sfUG_, sfPExG_);
+    if (sfTable_)
+    {
+        scalar w[6];
+        const label i0 = Air2AirEnhanced::recordWeights(t + refTime_, tabDt_, air_->solver().nRecords(), w);
+        if (i0 + 5 >= tabN_)
+        {
+            FatalErrorInFunction
+                << "time " << t << " s is beyond the wave table (" << tabN_ << " records); remove waveTable and restart"
+                << exit(FatalError);
+        }
+        const label n = sfEtaG_.size();
+        scalarField ux(n, 0.0), uz(n, 0.0);
+        sfEtaG_ = 0;
+        sfPExG_ = 0;
+        for (label m = 0; m < 6; ++m)
+        {
+            const scalarList& v = tableRecord(i0 + m);
+            for (label k = 0; k < n; ++k)
+            {
+                sfEtaG_[k] += w[m]*v[4*k];
+                ux[k] += w[m]*v[4*k + 1];
+                uz[k] += w[m]*v[4*k + 2];
+                sfPExG_[k] += w[m]*v[4*k + 3];
+            }
+        }
+        for (label k = 0; k < n; ++k) sfUG_[k] = toMesh(vector(ux[k], 0, uz[k]));
+    }
+    else
+    {
+        g2g_->evaluatePoints(t, sfEtaG_, sfUG_, sfPExG_);
+    }
 
     vectorField UA(nx*na);
     scalarField pA(nx*na);
@@ -326,6 +357,122 @@ void Foam::swenseIncident::evaluateFast(const scalar t)
             pAPt_[ip] = p;
         }
     }
+}
+
+Foam::scalar Foam::swenseIncident::etaGrid(const point& p) const
+{
+    scalar w[4], eta = 0;
+    const label ix = lagrange4(toWave(p - refPos_).x()/sfDx_ - sfI0_, sfNx_, w);
+    for (label m = 0; m < 4; ++m) eta += w[m]*sfEtaG_[(ix + m)*sfNzW_];
+    return eta;
+}
+
+
+void Foam::swenseIncident::buildTable()
+{
+    Time& rt = const_cast<Time&>(mesh_.time());
+    tabDt_ = air_->solver().getDt();
+    tabI0_ = returnReduce(sfI0_, minOp<label>());
+    tabNx_ = returnReduce(sfI0_ + sfNx_, maxOp<label>()) - tabI0_;
+    tabN_ = min
+    (
+        label(std::ceil((rt.endTime().value() + refTime_)/tabDt_)) + 4,
+        label(air_->solver().nRecords())
+    );
+    tabPer_ = (tabN_ + Pstream::nProcs() - 1)/Pstream::nProcs();
+    tabIdx_.setSize(6, -1);
+    tabVal_.setSize(6);
+
+    const fileName dir(rt.globalPath()/"waveTable");
+    OStringStream key;
+    key.precision(12);
+    key << "x0 " << tabI0_ << " nx " << tabNx_ << " nz " << sfNzW_ << " dx " << sfDx_ << " dz " << sfDz_ << " zb " << sfZb_
+        << " ref " << refPos_ << ' ' << theta_ << ' ' << refTime_ << " dt " << tabDt_ << " per " << tabPer_
+        << " modes " << fileSize(rt.globalPath()/"constant"/"modes_HOS_SWENSE.dat");
+    label have = 0;
+    if (Pstream::master())
+    {
+        std::ifstream is(dir/"header");
+        std::string l;
+        if (is.good() && std::getline(is, l) && l == key.str()) { is >> have; }
+        mkDir(dir);
+    }
+    Pstream::broadcast(have);
+    if (have >= tabN_)
+    {
+        Info<< "SWENSE streamFluxTable: using " << dir << ", " << have << " records" << endl;
+        return;
+    }
+
+    // Grid2Grid reads its time from the database: step through the records of this processor, then restore the time
+    const scalar t0 = rt.value();
+    const label i0 = rt.timeIndex();
+    const int lev = infoDetailLevel;
+    clockValue start(clockValue::now());
+    const label r0 = min(Pstream::myProcNo()*tabPer_, tabN_), r1 = min(r0 + tabPer_, tabN_);
+
+    pointField nodes(tabNx_*sfNzW_);
+    for (label i = 0; i < tabNx_; ++i)
+    {
+        const vector c = refPos_ + toMesh(vector((tabI0_ + i)*sfDx_, 0, 0));
+        for (label j = 0; j < sfNzW_; ++j) nodes[i*sfNzW_ + j] = point(c.x(), c.y(), sfZb_ + j*sfDz_);
+    }
+    g2g_->setupPoints(nodes);
+    scalarField eta(nodes.size()), p(nodes.size());
+    vectorField u(nodes.size());
+    std::vector<double> buf(4*nodes.size());
+
+    std::ofstream os(dir/("part_" + Foam::name(Pstream::myProcNo())), std::ios::binary);
+    infoDetailLevel = 0;
+    for (label r = r0; r < r1; ++r)
+    {
+        const scalar t = r*tabDt_ - refTime_;
+        rt.setTime(t, i0);
+        const_cast<waveTheories::externalWaveForcing&>(ext_).step();
+        g2g_->evaluatePoints(t, eta, u, p);
+        forAll(eta, k)
+        {
+            const vector uw = toWave(u[k]);
+            buf[4*k] = eta[k]; buf[4*k + 1] = uw.x(); buf[4*k + 2] = uw.z(); buf[4*k + 3] = p[k];
+        }
+        os.write(reinterpret_cast<const char*>(buf.data()), buf.size()*sizeof(double));
+    }
+    os.close();
+    infoDetailLevel = lev;
+    rt.setTime(t0, i0);
+    if (!os.good()) FatalErrorInFunction << "Could not write " << dir << exit(FatalError);
+
+    label done = returnReduce(r1 - r0, sumOp<label>());
+    if (Pstream::master())
+    {
+        std::ofstream h(dir/"header");
+        h << key.str() << '\n' << done << '\n';
+    }
+    Info<< "SWENSE streamFluxTable: " << done << " records of " << nodes.size() << " nodes written in "
+        << double(clockValue::now() - start) << " s" << endl;
+}
+
+
+const Foam::scalarList& Foam::swenseIncident::tableRecord(const label r)
+{
+    const label slot = r % 6;
+    if (tabIdx_[slot] != r)
+    {
+        const label part = r/tabPer_;
+        if (part != tabPart_)
+        {
+            tabIn_.reset(new std::ifstream(mesh_.time().globalPath()/"waveTable"/("part_" + Foam::name(part)), std::ios::binary));
+            tabPart_ = part;
+        }
+        const label n = 4*sfNx_*sfNzW_;
+        tabVal_[slot].setSize(n);
+        const std::streamoff pos = std::streamoff(r - part*tabPer_)*4*tabNx_*sfNzW_ + 4*(sfI0_ - tabI0_)*sfNzW_;
+        tabIn_->seekg(pos*std::streamoff(sizeof(double)));
+        tabIn_->read(reinterpret_cast<char*>(tabVal_[slot].data()), n*sizeof(double));
+        if (!tabIn_->good()) FatalErrorInFunction << "Could not read record " << r << " of waveTable" << exit(FatalError);
+        tabIdx_[slot] = r;
+    }
+    return tabVal_[slot];
 }
 
 // ************************************************************************* //

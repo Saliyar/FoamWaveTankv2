@@ -59,6 +59,7 @@ SourceFiles
 #include "swenseRamp.H"
 #include "swenseHeightRampForcing.H"
 #include "PtrList.H"
+#include <fstream>
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
@@ -201,6 +202,23 @@ class swenseIncident
         scalarList sfPWx_;
         scalarField pExSPt_, pAPt_;         // per flat point: pExcess on the surface, Air2Air pressure
         vectorField UAPt_;                  // per flat point: Air2Air velocity, wave frame
+
+        // streamFluxTable (waveProperties, default off): the Grid2Grid values of the grid nodes at every HOS record up to
+        // endTime are computed once at the start, shared over the processors, and written to waveTable/part_<rank>.
+        // Each step reads the six records of the Grid2Grid time window and applies its time spline; Grid2Grid itself
+        // is not updated any more.
+        bool sfTable_{false};
+        label tabI0_, tabNx_, tabN_, tabPer_;   // first x node, x nodes, records, records per processor
+        scalar tabDt_;
+        autoPtr<std::ifstream> tabIn_;
+        label tabPart_{-1};
+        labelList tabIdx_;                  // record held in each of the six slots
+        List<scalarList> tabVal_;
+        void buildTable();
+        const scalarList& tableRecord(const label r);
+
+        // eta of the last evaluate() at any point, from the grid columns
+        scalar etaGrid(const point& p) const;
 
         void setupFast();
         void evaluateFast(const scalar t);
@@ -345,6 +363,9 @@ public:
         bool streamFlux() const { return streamFlux_; }
 
         bool streamFluxFast() const { return sfFast_; }
+
+        // True if Grid2Grid needs no update per step
+        bool tableOn() const { return sfTable_; }
 
         // Volume flux of the incident field at the time of evaluate(), divergence-free to round-off in every cell
         // alphaI: the points of wet cells take the water value (see swenseStreamFlux.C)

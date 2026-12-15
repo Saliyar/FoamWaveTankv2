@@ -67,7 +67,7 @@ while (runTime.run())
 
     // Grid2Grid record update for this time step (as waveFoam does), then
     // the water and air wave models and the relaxation target
-    externalWave->step();
+    if (!incident.tableOn()) { externalWave->step(); }
     SWT(1)
 
     // Static mesh: the incident level is set once per time step, before the

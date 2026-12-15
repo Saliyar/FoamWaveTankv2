@@ -374,6 +374,8 @@ Foam::swenseIncident::swenseIncident
     if (sfFast_)
     {
         setupFast();
+        sfTable_ = wp.lookupOrDefault<bool>("streamFluxTable", false);
+        if (sfTable_) buildTable();
     }
     else if (g2g_)
     {
@@ -1016,6 +1018,10 @@ Foam::swenseIncident::exactAlpha(const scalar t) const
     volScalarField& alpha = talpha.ref();
 
     swenseSurface surf(mesh_, ext_, t);
+    if (sfFast_ && etaTime_ == t)
+    {
+        surf.setEta([this](const point& p) { return etaGrid(p); });
+    }
 
     // Signed distance d = z - eta at every mesh point, as the cut uses it
     const pointField& P = mesh_.points();
