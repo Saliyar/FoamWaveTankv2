@@ -1,4 +1,5 @@
 surfaceElevation/sampledSurfaceElevation.C
+surfaceElevation/faceOnlySetNoRead.C
 overtopping/overtopping.C
 
 /* OUTPUT */

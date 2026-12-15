@@ -13,6 +13,7 @@ FoamFile
     object      environmentalProperties;
 }
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
 seaLevel	0.00;
 
@@ -23,30 +24,31 @@ relaxationNames (inlet outlet);
 // Name to use for initialisation
 initializationName inlet;
 
-// External forcing definition
-waveType DepthvaryingCurrent;
-    U               (0 0 0);   // deep current  
-    UF              (1.0 0 0);   // surface current
-    ZC              -5.0;        // transition depth
-    Tsoft           5;
-    localSeaLevel   0.0;
-
+// A current without waves. Change profileType (in both zones) to compare:
+//   constant     : U everywhere
+//   depthVarying : U below ZC, linear change to UF at the still-water level
+//   parabolic    : UF at z0, falling to zero at z0 - H and z0 + H
+// For waves on a current see tutorials/WaveOnCurrent (regular waves) and
+// tutorials/HOS_with_Current (HOS waves).
 
 inletCoeffs
 {
     waveType DepthvaryingCurrent;
     profileType    constant;
-    U               (0.5 0 0);   // deep current
-    UF              (0.5 0 0);   // surface current
+    U               (0.5 0 0);   // current below ZC (everywhere for constant)
+    UF              (0.5 0 0);   // current at the still-water level
     ZC              -5.0;        // transition depth
-    Tsoft           5;
+    Tsoft           5;           // ramp-up time of the current
     localSeaLevel   0.0;
-    
+    // parabolic only (defaults: H = |ZC|, z0 = (localSeaLevel + ZC)/2)
+    //H             2.5;
+    //z0            -2.5;
+
     relaxationZone
     {
         relaxationScheme Spatial;
         relaxationShape  Rectangular;
-    
+
         relaxType   INLET;
         startX      (-10.11 0 -5);
         endX        (-2 0 2);
@@ -58,11 +60,13 @@ outletCoeffs
 {
     waveType DepthvaryingCurrent;
     profileType    constant;
-    U               (0.5 0 0);   // deep current
-    UF              (0.5 0 0);   // surface current
-    ZC              -5.0;        // transition depth
+    U               (0.5 0 0);
+    UF              (0.5 0 0);
+    ZC              -5.0;
     Tsoft           5;
     localSeaLevel   0.0;
+    //H             2.5;
+    //z0            -2.5;
 
     relaxationZone
     {
@@ -75,7 +79,5 @@ outletCoeffs
         orientation      (1.0 0.0 0.0);
     }
 };
-
-
 
 // ************************************************************************* //

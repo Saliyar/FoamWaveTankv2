@@ -18,6 +18,7 @@ $(waveTheories)/$(waveTheory)/newWaveTheory.C
 current=current
 $(waveTheories)/$(current)/potentialCurrent/potentialCurrent.C
 $(waveTheories)/$(current)/DepthvaryingCurrent/DepthvaryingCurrent.C
+$(waveTheories)/$(current)/waveOnCurrent/waveOnCurrent.C
 
 /* Solitary type */
 solitary=solitary

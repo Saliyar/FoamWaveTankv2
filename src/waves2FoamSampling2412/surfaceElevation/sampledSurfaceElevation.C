@@ -37,6 +37,72 @@ License
 #include "IndirectList.H"
 #include "ListOps.H"
 #include "addToRunTimeSelectionTable.H"
+#include "faceOnlySetNoRead.H"
+
+// Sets of type "face" are built with faceOnlySetNoRead: identical to the
+// OpenFOAM faceOnlySet except that its temporary passiveParticleCloud is
+// constructed empty instead of being read from disk. The on-disk lookups of
+// the (non-existent) cloud files searched every time directory at every
+// rebuild of the sets (every time step on a moving mesh).
+namespace
+{
+    Foam::autoPtr<Foam::sampledSet> newSurfaceElevationSet
+    (
+        const Foam::word& name,
+        const Foam::polyMesh& mesh,
+        const Foam::meshSearch& searchEngine,
+        const Foam::dictionary& dict
+    )
+    {
+        const Foam::word sampleType(dict.get<Foam::word>("type"));
+
+        if (sampleType == "face")
+        {
+            return Foam::autoPtr<Foam::sampledSet>
+            (
+                new Foam::faceOnlySetNoRead
+                (
+                    name,
+                    mesh,
+                    searchEngine,
+                    dict.optionalSubDict(sampleType + "Coeffs")
+                )
+            );
+        }
+
+        return Foam::sampledSet::New(name, mesh, searchEngine, dict);
+    }
+
+    // As sampledSet::iNewCapture, using newSurfaceElevationSet
+    class iNewCaptureNoRead
+    {
+        const Foam::polyMesh& mesh_;
+        const Foam::meshSearch& search_;
+        Foam::DynamicList<Foam::dictionary>& capture_;
+
+    public:
+
+        iNewCaptureNoRead
+        (
+            const Foam::polyMesh& mesh,
+            const Foam::meshSearch& searchEngine,
+            Foam::DynamicList<Foam::dictionary>& capture
+        )
+        :
+            mesh_(mesh),
+            search_(searchEngine),
+            capture_(capture)
+        {}
+
+        Foam::autoPtr<Foam::sampledSet> operator()(Foam::Istream& is) const
+        {
+            Foam::word name(is);
+            Foam::dictionary& dict = capture_.emplace_back(is);
+
+            return newSurfaceElevationSet(name, mesh_, search_, dict);
+        }
+    };
+}
 
 // * * * * * * * * * * * * * * Static Data Members * * * * * * * * * * * * * //
 
@@ -316,7 +382,7 @@ void Foam::sampledSurfaceElevation::initDict(const dictionary& dict, const bool 
             const dictionary& subDict = dEntry.dict();
 
             autoPtr<sampledSet> sampSet =
-                sampledSet::New
+                newSurfaceElevationSet
                 (
                     dEntry.keyword(),
                     mesh_,
@@ -365,7 +431,7 @@ void Foam::sampledSurfaceElevation::initDict(const dictionary& dict, const bool 
         PtrList<sampledSet> input
         (
             eptr->stream(),
-            sampledSet::iNewCapture(mesh_, searchEngine_, capture)
+            iNewCaptureNoRead(mesh_, searchEngine_, capture)
         );
 
         PtrList<sampledSet> sampSets(input.size());

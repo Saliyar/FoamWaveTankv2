@@ -47,6 +47,16 @@ class Grid2GridWithCurrent
     scalar H_;
     scalar z0_;
 
+    // Moving frame: the HOS wave rides on the (uniform) current.
+    // It is evaluated at x - d(t), d = distance travelled by the current
+    // since frameReferenceTime. Off by default (wave and current are added).
+    Switch movingFrame_;
+    scalar frameReferenceTime_;
+    vector frameU_;
+
+    //- Set once a point has been asked for upstream of the HOS wave maker
+    mutable bool upstreamWarned_;
+
     // ==============================
     // PRIVATE FUNCTIONS
     // ==============================
@@ -58,9 +68,13 @@ class Grid2GridWithCurrent
     // ✅ MUST IMPLEMENT (YOU MISSED THESE)
     double getGrid2GridTIme(const scalar& time) const;
 
+    //- Integral of the current ramp from 0 to time
+    scalar currentRampIntegral(const scalar& time) const;
+
     void getGrid2GridPosition
     (
         const point& x,
+        const scalar& time,
         double& X,
         double& Y,
         double& Z

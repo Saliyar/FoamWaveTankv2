@@ -1,7 +1,7 @@
 /*--------------------------------*- C++ -*----------------------------------*\
 | =========                 |                                                 |
 | \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
-|  \\    /   O peration     | Version:  2412                                  |
+|  \\    /   O peration     | Version:  2506                                  |
 |   \\  /    A nd           | Website:  www.openfoam.com                      |
 |    \\/     M anipulation  |                                                 |
 \*---------------------------------------------------------------------------*/
@@ -36,13 +36,11 @@ Grid2GridCoeffs
 
     Grid2GridInputFileName Grid2Grid.dict;
 
-    profileType         depthVarying;
-    Uc                  ( 0 0 0 );
-    UF                  ( 0.25 0 0 );
-    ZC                  -5;
+    profileType         constant;
+    Uc                  ( 0.25 0 0 );
     currentTsoft        10;
-    H                   5;
-    z0                  -2;
+    movingFrame         on;
+    frameReferenceTime  30;
 }
 
 inletCoeffs

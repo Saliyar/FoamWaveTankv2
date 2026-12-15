@@ -162,6 +162,7 @@ int main(int argc, char *argv[])
             #include "alphaEqnSubCycle.H"
 
             relaxing.correct();
+            #include "relaxOldTimeVelocity.H"
 
             mixture.correct();
 

@@ -22,52 +22,55 @@ relaxationNames (inlet outlet);
 
 initializationName inlet;
 
-
-// =====================================================
-// ✅ MAIN FORCING (your custom model)
-// =====================================================
+// HOS waves (Grid2Grid) with a current
 externalForcing Grid2GridWithCurrent;
 
-
-// =====================================================
-// ✅ COEFFICIENTS (MUST be this name)
-// =====================================================
+// The coefficients must be in a dictionary with this name
 Grid2GridCoeffs
 {
     waveType Grid2GridWithCurrent;
 
-    // ----------------------------
-    // Wave (same as working case)
-    // ----------------------------
+    // HOS wave, as for Grid2Grid
     Tsoft 0;
 
     referencePosition (-16.95 -14.84 0);
+    refDirection      (1 0 0);
     referenceTime     0.0;
     referenceTheta    0;
 
     Grid2GridInputFileName Grid2Grid.dict;
 
+    // Current
+    profileType constant;       // constant | depthVarying | parabolic
 
-    // ----------------------------
-    // ✅ CURRENT (your model)
-    // ----------------------------
-    profileType depthVarying;   // constant | depthVarying | parabolic
+    Uc (0.25 0 0);              // current (below ZC for depthVarying)
+    currentTsoft 10;            // ramp-up time of the current
 
-    Uc (0 0 0);               // deep current
-    UF (0.25 0 0);               // surface current
-    ZC -5;                      // transition depth
+    // The HOS wave rides on the current: it is evaluated at x - d(t), where
+    // d(t) is the distance the current has travelled since
+    // frameReferenceTime. For a uniform current this is an exact wave on a
+    // current. With "movingFrame off" the current is only added to the HOS
+    // velocity: the waves then travel at the wrong speed and the forcing
+    // zones disagree with the waves in the tank (crest 15 % low and 0.1 s
+    // early for 0.15 m/s on a 2.2 s wave in our test).
+    movingFrame         on;
+    frameReferenceTime  30;     // HOS and CFD positions coincide at this time
+    // The HOS file must cover x - Uc*(t - frameReferenceTime) for the whole
+    // run: here 7.5 m upstream and downstream of the CFD domain.
 
-    currentTsoft 10;            // ramp time
-
-    // Optional (only for parabolic)
-    H 5;
-    z0 -2;
+    // Sheared profiles are not an exact wave-current state. To use one:
+    //profileType depthVarying;
+    //Uc (0 0 0);               // current below ZC
+    //UF (0.25 0 0);            // current at the still-water level
+    //ZC -5;                    // transition depth
+    //frameVelocity (0.25 0 0); // speed of the frame the HOS wave rides on
+                                // (required with movingFrame on)
+    // Parabolic profile only:
+    //H 5;
+    //z0 -2;
 }
 
-
-// =====================================================
-// ✅ INLET (DO NOT ADD CURRENT HERE)
-// =====================================================
+// The zones take the wave and the current from Grid2GridCoeffs
 inletCoeffs
 {
     waveType externalSource;
@@ -88,10 +91,6 @@ inletCoeffs
     }
 }
 
-
-// =====================================================
-// ✅ OUTLET (DO NOT ADD CURRENT HERE)
-// =====================================================
 outletCoeffs
 {
     waveType externalSource;

@@ -157,6 +157,22 @@ void Grid2GridWithCurrentProperties::set(Ostream& os)
         writeGiven(os, "z0");
     }
 
+    // Optional: HOS wave evaluated in the frame moving with the current
+    if (dict_.found("movingFrame"))
+    {
+        writeGiven(os, "movingFrame");
+    }
+
+    if (dict_.found("frameReferenceTime"))
+    {
+        writeGiven(os, "frameReferenceTime");
+    }
+
+    if (dict_.found("frameVelocity"))
+    {
+        writeGiven(os, "frameVelocity");
+    }
+
 
     // ======================================
     // ✅ RELAXATION ZONE (IMPORTANT)

@@ -22,15 +22,22 @@ HOS-NWT in \file{constant/} before running these cases, and check that \kw{zMin}
 in \file{constant/Grid2Grid.dict} cover the CFD domain.}
 
 \section{HOS waves with current: \texorpdfstring{\file{HOS\_with\_Current}}{HOS\_with\_Current}}
-The HOS wave tank with a depth-varying current superposed on the HOS velocity
-(\kw{Grid2GridWithCurrent}, Sec.~\ref{sec:hos-current}): 0.25~m/s at the surface, zero below
-$z=-5$~m, ramped up over 10~s. It needs a \file{modes\_HOS\_SWENSE.dat} as above.
+The HOS wave tank with a uniform current of 0.25~m/s, ramped up over 10~s
+(\kw{Grid2GridWithCurrent}, Sec.~\ref{sec:hos-current}). The HOS wave rides on the current
+(\kw{movingFrame on}, Sec.~\ref{sec:moving-frame}). It needs a \file{modes\_HOS\_SWENSE.dat} as
+above, covering 7.5~m upstream and downstream of the CFD domain. A depth-varying profile is
+included as a commented block.
 
 \section{Current only: \texorpdfstring{\file{CurrentWithProfile}}{CurrentWithProfile}}
 A current without waves, imposed by \kw{DepthvaryingCurrent} relaxation zones
 (Sec.~\ref{sec:current-only}), run with \app{waveIsoFoam}. Change \kw{profileType} in
 \file{constant/waveProperties.input} to compare the constant, depth-varying and parabolic
 profiles. No HOS file is needed.
+
+\section{Regular wave on a current: \texorpdfstring{\file{WaveOnCurrent}}{WaveOnCurrent}}
+A second-order Stokes wave (height 0.10~m, 1.778~s at a fixed point) on a uniform current of
+0.2~m/s, imposed by \kw{waveOnCurrent} relaxation zones (Sec.~\ref{sec:wave-on-current}), run
+with \app{waveIsoFoam} on the mesh of \file{CurrentWithProfile}. No HOS file is needed.
 
 \section{Moored floating box: \texorpdfstring{\file{floatStepperWaveIsoFoam}}{floatStepperWaveIsoFoam}}
 A box floating in regular first-order Stokes waves (height 0.12~m, period 2~s, depth 0.5~m),
