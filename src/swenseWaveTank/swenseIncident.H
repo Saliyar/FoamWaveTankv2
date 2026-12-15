@@ -46,6 +46,7 @@ SourceFiles
 #ifndef swenseIncident_H
 #define swenseIncident_H
 
+#include <vector>
 #include "fvMesh.H"
 #include "volFields.H"
 #include "surfaceFields.H"
@@ -173,6 +174,22 @@ class swenseIncident
         //  with the weights of the water side (levels airI0_, airI1_, weights
         //  airW0_, airW1_ of the last evaluate(); index < 0: weight 0)
         const swenseHeightRampForcing* hr_;
+
+        // Incident flux from the stream function (waveProperties streamFlux, default off; swenseStreamFlux.C).
+        // Water: psi = int u dz from the bottom on a small x-z grid in the wave frame, whose points are appended
+        // to pts_; air: psi of the Air2Air modes, joined to the water value at the surface z = eta(x, t)
+        bool streamFlux_;
+        scalar sfDx_, sfDz_, sfBand_;       // grid spacing; half height of the overlap band about the sea level
+        label offPsi_;
+        label sfI0_, sfNx_, sfNzW_, sfNzA_;
+        scalar sfZb_, sfZa_;
+        labelList sfIx_, sfIzW_, sfIzA_;    // per mesh point: first stencil node in x, z (water), z (air)
+        scalarList sfWx_, sfWzW_, sfWzA_;   // per mesh point: 4 Lagrange weights each
+        labelList sfFacePt_, sfFaceStart_;  // per face: its points and the weights of psi in the flux
+        scalarList sfFaceW_;
+        mutable scalarList sfPsiA_;
+
+        void buildStreamGrid(std::vector<point>& pts);
         dictionary a2aDict_;
         PtrList<Air2AirWrapper> airLev_;
         label airI0_, airI1_;
@@ -304,6 +321,11 @@ public:
         //- Evaluate the water and air wave models for time t (no blending).
         //  Call once per time step before blendAlpha() and blend()
         void evaluate(const scalar t);
+
+        bool streamFlux() const { return streamFlux_; }
+
+        // Volume flux of the incident field at the time of evaluate(), divergence-free to round-off in every cell
+        void streamFlux(surfaceScalarField& phiI) const;
 
         //- Momentum blend of the incident fields at the time of the last
         //  evaluate(), with the incident volume fraction alphaI (spec steps

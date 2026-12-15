@@ -52,6 +52,15 @@
     // last solution, or its time extrapolation), as a PISO corrector does for the pressure.
     const label psiNonOrth = pimple.dict().lookupOrDefault<label>("psiProjNonOrthCorr", pimple.nNonOrthCorr());
 
+    // streamFlux (waveProperties, default off): divergence-free flux from the stream function instead of the Poisson
+    // equation; the cell velocity takes the same correction as after the projection
+    if (incident.streamFlux())
+    {
+        incident.streamFlux(phiInc);
+        const surfaceScalarField dPhiI("dPhiI", phiRaw - phiInc);
+        incident.UIncRW() -= fvc::reconstruct(dPhiI/rRhoIf)/rhoI;
+    }
+    else
     for (label nonOrth = 0; nonOrth <= psiNonOrth; ++nonOrth)
     {
         fvScalarMatrix psiEqn

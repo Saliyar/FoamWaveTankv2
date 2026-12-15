@@ -202,6 +202,10 @@ Foam::swenseIncident::swenseIncident
         dimensionedVector("UfInc", dimVelocity, vector::zero)
     ),
     hr_(dynamic_cast<const swenseHeightRampForcing*>(&ext)),
+    streamFlux_
+    (
+        mesh.thisDb().lookupObject<IOdictionary>("waveProperties").lookupOrDefault<bool>("streamFlux", false)
+    ),
     a2aDict_(),
     airLev_(),
     airI0_(-1),
@@ -349,6 +353,15 @@ Foam::swenseIncident::swenseIncident
     g2g_ = dynamic_cast<const waveTheories::Grid2Grid*>(&ext_);
     fastEval_ = false;
 
+    sfDx_ = wp.lookupOrDefault<scalar>("streamFluxDx", 0.05);
+    sfDz_ = wp.lookupOrDefault<scalar>("streamFluxDz", 0.05);
+    sfBand_ = wp.lookupOrDefault<scalar>("streamFluxBand", 0.5);
+    if (streamFlux_ && (!g2g_ || !air_.valid() || airFill_ != "air2air" || Tsoft_ > 0 || mesh.dynamic()))
+    {
+        FatalIOErrorInFunction(wp)
+            << "streamFlux needs a Grid2Grid wave, airFill air2air, no Tsoft ramp and a static mesh" << exit(FatalIOError);
+    }
+
     buildPointTables();
 
     if (g2g_)
@@ -403,6 +416,9 @@ void Foam::swenseIncident::buildPointTables()
             pts.push_back(Cf.boundaryField()[patchi][facei]);
         }
     }
+
+    offPsi_ = label(pts.size());
+    if (streamFlux_) buildStreamGrid(pts);
 
     const label n = label(pts.size());
 

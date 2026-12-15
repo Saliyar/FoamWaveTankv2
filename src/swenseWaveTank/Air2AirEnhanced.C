@@ -20,7 +20,6 @@ namespace
 {
 const int nSaveRecords = 6;
 const int nBandRecords = 3;
-const double dtRecord = 0.05;          // record spacing of the HOS data [s]
 }
 
 namespace Foam
@@ -458,6 +457,8 @@ void Air2AirEnhanced::update(scalar t)
         updated_ = true;
         return;
     }
+
+    const scalar dtRecord = getDt();   // record spacing of this file [s]
 
     // Grid2Grid window: correctIdx = ceiling(t/dt), start = correctIdx - nBand,
     // clamped to the records (hosVol2Vol.inc)
@@ -1005,6 +1006,64 @@ void Air2AirEnhanced::flowTables
     Pd = -rhoAir_*g_*h_*phit;
 
     if (bernoulli_) Pd -= 0.5*rhoAir_*g_*h_*(u*u + v*v + w*w);
+}
+
+void Air2AirEnhanced::streamGrid(const scalarList& x, const scalarList& z, scalarList& psi) const
+{
+    if (!updated_)
+    {
+        FatalErrorInFunction << "Air2AirEnhanced: call update(t) first" << exit(FatalError);
+    }
+
+    const label K = kept_.size(), nx = x.size(), nz = z.size();
+
+    for (const auto& km : kept_)
+    {
+        if (km.n != 0)
+        {
+            FatalErrorInFunction << "The stream function needs long-crested waves (one y mode)" << exit(FatalError);
+        }
+    }
+
+    if (label(sgS_.size()) != nx*K || label(sgE_.size()) != nz*K)
+    {
+        sgS_.resize(nx*K);
+        sgC_.resize(nx*K);
+        sgE_.resize(nz*K);
+
+        forAll(x, i)
+        {
+            for (label q = 0; q < K; ++q)
+            {
+                sgS_[i*K + q] = std::sin(kept_[q].kx*x[i]/h_);
+                sgC_[i*K + q] = std::cos(kept_[q].kx*x[i]/h_);
+            }
+        }
+        forAll(z, j)
+        {
+            for (label q = 0; q < K; ++q) sgE_[j*K + q] = std::exp(-kept_[q].k*z[j]/h_);
+        }
+    }
+
+    const scalar f = std::sqrt(g_*h_)*h_;
+    std::vector<scalar> a(K);
+    psi.setSize(nx*nz);
+
+    forAll(x, i)
+    {
+        for (label q = 0; q < K; ++q)
+        {
+            a[q] = A_[kept_[q].q]*sgS_[i*K + q];
+            if (theory_) a[q] -= B_[kept_[q].q]*sgC_[i*K + q];
+        }
+        forAll(z, j)
+        {
+            scalar s = -w0_*x[i]/h_;
+            const scalar* E = &sgE_[j*K];
+            for (label q = 0; q < K; ++q) s += a[q]*E[q];
+            psi[i*nz + j] = f*s;
+        }
+    }
 }
 
 } // End namespace Foam
