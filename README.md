@@ -41,6 +41,7 @@ What FoamWaveTank adds to waves2Foam:
 | Linear 6x6 mooring stiffness matrix for FloatStepper, derived from a MoorDyn file, for comparison with potential-flow/BEM codes | `floaterMotionRestraint mooringStiffnessMatrix`, utility `moorDynStiffnessMatrix` | -- |
 | The same 6x6 matrix for `sixDoFRigidBodyMotion` (waveFoam, waveIsoFoam), same input file | `sixDoFRigidBodyMotionRestraint mooringStiffnessMatrix` | -- |
 | Force from a time table at a point that moves with the body, e.g. a rotor thrust at hub height (waveFoam, waveIsoFoam) | `sixDoFRigidBodyMotionRestraint tabulatedPointForce` | -- |
+| The same force for FloatStepper (floatStepper, floatStepperWaveIsoFoam, floatStepperSWENSE) | `floaterMotionRestraint tabulatedPointForce` | -- |
 | Installation with prerequisite and result checks | `./Allwmake` | Ch. 2 |
 
 ---
@@ -54,6 +55,7 @@ What FoamWaveTank adds to waves2Foam:
 | `src/mooringStiffnessMatrix/` | linear 6x6 mooring restraint for FloatStepper (`libmooringStiffnessMatrix`) |
 | `src/mooringStiffnessMatrixSixDoF/` | the same restraint for `sixDoFRigidBodyMotion` (`libmooringStiffnessMatrixSixDoF`) |
 | `src/sixDoFPointForce/` | time-dependent point force for `sixDoFRigidBodyMotion` (`libsixDoFPointForce`) |
+| `src/floatStepperPointForce/` | the same restraint for FloatStepper (`libfloatStepperPointForce`) |
 | `src/waves2Foam*/` | other waves2Foam libraries (processing, sampling, GABC) |
 | `applications/solvers/` | `waveFoam`, `waveIsoFoam`, and `floatStepperWaveIsoFoam/` (FloatStepper, git submodule, with MoorDyn) |
 | `applications/utilities/` | waves2Foam pre- and post-processing utilities (`setWaveField`, `setWaveParameters`, `relaxationZoneLayout`, `waveGaugesNProbes`, `moorDynStiffnessMatrix`, ...) |

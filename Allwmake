@@ -486,6 +486,13 @@ fi
 
 # Time-dependent force at a point of the body, e.g. a rotor thrust (no MoorDyn needed)
 ( cd src/sixDoFPointForce; wmake libso )
+# The same restraint for FloatStepper (needs libfloaterMotion)
+if [ -f "$FOAM_USER_LIBBIN/libfloaterMotion.so" ]
+then
+    ( cd src/floatStepperPointForce; wmake libso )
+else
+    echo "WARNING: libfloaterMotion.so not found, skipping floatStepperPointForce"
+fi
 
 ## UTILITIES
 # Pre-processing utilities
@@ -617,7 +624,8 @@ do
 done
 for l in libwaves2Foam.so libGrid2Grid.so libmoordyn_v1.so libmoordyn.so \
          libmoorDynR1SixDoF.so libmoorDynR2SixDoF.so libmooringStiffnessMatrix.so \
-         libmooringStiffnessMatrixSixDoF.so libsixDoFPointForce.so
+         libmooringStiffnessMatrixSixDoF.so libsixDoFPointForce.so \
+         libfloatStepperPointForce.so
 do
     [ -f "$WAVES_LIBBIN/$l" ] || BUILD_FAILED="$BUILD_FAILED $l"
 done
