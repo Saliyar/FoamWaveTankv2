@@ -1,0 +1,175 @@
+/*--------------------------------*- C++ -*----------------------------------*\
+| =========                 |                                                 |
+| \\      /  F ield         | OpenFOAM: The Open Source CFD Toolbox           |
+|  \\    /   O peration     | Version:  2506                                  |
+|   \\  /    A nd           | Website:  www.openfoam.com                      |
+|    \\/     M anipulation  |                                                 |
+\*---------------------------------------------------------------------------*/
+// * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
+FoamFile
+{
+    version         2;
+    format          ascii;
+    class           dictionary;
+    location        "system";
+    object          controlDict;
+}
+
+application     waveIsoFoam;
+
+startFrom       startTime;
+
+startTime       0;
+
+stopAt          endTime;
+
+endTime         23;
+
+deltaT          0.00125;
+
+writeControl    adjustableRunTime;
+
+writeInterval   1;
+
+purgeWrite      0;
+
+writeFormat     ascii;
+
+writePrecision  16;
+
+writeCompression off;
+
+timeFormat      general;
+
+timePrecision   8;
+
+runTimeModifiable yes;
+
+adjustTimeStep  yes;
+
+maxCo           1.0;
+
+maxAlphaCo      1.0;
+
+maxDeltaT       0.005;
+
+libs            ( "libwaves2Foam.so" "libGrid2Grid.so" waveModels moorDynR2SixDoF sixDoFPointForce );
+
+functions
+{
+    box_forces
+    {
+        type            forces;
+        libs            ( forces );
+        patches         ( box );
+        pName           p;
+        rho             rho;
+        CofR            ( 0 0 0 );
+        writeControl    timeStep;
+        writeInterval   1;
+    }
+    sixDoFState
+    {
+        type            sixDoFRigidBodyState;
+        libs            ( sixDoFRigidBodyState );
+        angleFormat     degrees;
+        writeControl    timeStep;
+        writeInterval   1;
+    }
+    surfaceElevation
+    {
+        type            surfaceElevation;
+        libs            ( "libwaves2Foam.so" "libwaves2FoamSampling.so" );
+        writeControl    runTime;
+        writeInterval   0.02;
+        setFormat       raw;
+        interpolationScheme cellPointFace;
+        fields          (alpha.water);
+        sets
+        (
+            gauge_0
+            {
+                type    face;
+                axis    z;
+                start   (-2 0 -0.499);
+                end     (-2 0 0.499);
+                nPoints 100;
+            }
+            gauge_1
+            {
+                type    face;
+                axis    z;
+                start   (-1.5 0 -0.499);
+                end     (-1.5 0 0.499);
+                nPoints 100;
+            }
+            gauge_2
+            {
+                type    face;
+                axis    z;
+                start   (-1 0 -0.499);
+                end     (-1 0 0.499);
+                nPoints 100;
+            }
+            gauge_3
+            {
+                type    face;
+                axis    z;
+                start   (-0.5 0 -0.499);
+                end     (-0.5 0 0.499);
+                nPoints 100;
+            }
+            gauge_4
+            {
+                type    face;
+                axis    z;
+                start   (-0.25 0 -0.499);
+                end     (-0.25 0 0.499);
+                nPoints 100;
+            }
+            gauge_5
+            {
+                type    face;
+                axis    z;
+                start   (0.25 0 -0.499);
+                end     (0.25 0 0.499);
+                nPoints 100;
+            }
+            gauge_6
+            {
+                type    face;
+                axis    z;
+                start   (0.5 0 -0.499);
+                end     (0.5 0 0.499);
+                nPoints 100;
+            }
+            gauge_7
+            {
+                type    face;
+                axis    z;
+                start   (1 0 -0.499);
+                end     (1 0 0.499);
+                nPoints 100;
+            }
+            gauge_8
+            {
+                type    face;
+                axis    z;
+                start   (1.5 0 -0.499);
+                end     (1.5 0 0.499);
+                nPoints 100;
+            }
+            gauge_9
+            {
+                type    face;
+                axis    z;
+                start   (2 0 -0.499);
+                end     (2 0 0.499);
+                nPoints 100;
+            }
+        );
+    }
+}
+
+
+// ************************************************************************* //

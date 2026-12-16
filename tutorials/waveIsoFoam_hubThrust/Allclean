@@ -1,0 +1,9 @@
+#!/bin/sh
+cd "${0%/*}" || exit 1                              # Run from this directory
+
+# Remove the two run folders made by Allrun, the plot and the log.
+# case/ (the template) is never changed.
+rm -rf waveOnly waveThrust
+rm -f hubThrust.png log.plotHubThrust
+
+#------------------------------------------------------------------------------

@@ -40,6 +40,7 @@ What FoamWaveTank adds to waves2Foam:
 | MoorDyn v1/v2 moorings for `sixDoFRigidBodyMotion` | `sixDoFRigidBodyMotionRestraint moorDynR1/moorDynR2` | Sec. 5.3 |
 | Linear 6x6 mooring stiffness matrix for FloatStepper, derived from a MoorDyn file, for comparison with potential-flow/BEM codes | `floaterMotionRestraint mooringStiffnessMatrix`, utility `moorDynStiffnessMatrix` | -- |
 | The same 6x6 matrix for `sixDoFRigidBodyMotion` (waveFoam, waveIsoFoam), same input file | `sixDoFRigidBodyMotionRestraint mooringStiffnessMatrix` | -- |
+| Force from a time table at a point that moves with the body, e.g. a rotor thrust at hub height (waveFoam, waveIsoFoam) | `sixDoFRigidBodyMotionRestraint tabulatedPointForce` | -- |
 | Installation with prerequisite and result checks | `./Allwmake` | Ch. 2 |
 
 ---
@@ -52,6 +53,7 @@ What FoamWaveTank adds to waves2Foam:
 | `src/moorDynSixDoF/` | MoorDyn restraints for `sixDoFRigidBodyMotion` (`libmoorDynR1SixDoF`, `libmoorDynR2SixDoF`) |
 | `src/mooringStiffnessMatrix/` | linear 6x6 mooring restraint for FloatStepper (`libmooringStiffnessMatrix`) |
 | `src/mooringStiffnessMatrixSixDoF/` | the same restraint for `sixDoFRigidBodyMotion` (`libmooringStiffnessMatrixSixDoF`) |
+| `src/sixDoFPointForce/` | time-dependent point force for `sixDoFRigidBodyMotion` (`libsixDoFPointForce`) |
 | `src/waves2Foam*/` | other waves2Foam libraries (processing, sampling, GABC) |
 | `applications/solvers/` | `waveFoam`, `waveIsoFoam`, and `floatStepperWaveIsoFoam/` (FloatStepper, git submodule, with MoorDyn) |
 | `applications/utilities/` | waves2Foam pre- and post-processing utilities (`setWaveField`, `setWaveParameters`, `relaxationZoneLayout`, `waveGaugesNProbes`, `moorDynStiffnessMatrix`, ...) |
@@ -152,6 +154,7 @@ Copy a tutorial to a working folder and run `./Allrun` there (`./Allclean` reset
 | `tutorials/waveIsoFoam` | `waveIsoFoam` | the same case with isoAdvector | `constant/modes_HOS_SWENSE.dat` |
 | `tutorials/HOS_with_Current` | `waveFoam` | HOS waves riding on a uniform current (`movingFrame on`) | `constant/modes_HOS_SWENSE.dat` |
 | `tutorials/CurrentWithProfile` | `waveIsoFoam` | a current without waves (constant, depth-varying or parabolic profile) | -- |
+| `tutorials/waveIsoFoam_hubThrust` | `waveIsoFoam` | a box moored with MoorDyn v2 in regular waves, with and without a thrust time series (CSV file) at a hub 0.5 m above the water; `Allrun` runs both and plots the comparison (about 6 min on two cores); see its `README.md` | -- |
 | `tutorials/WaveOnCurrent` | `waveIsoFoam` | a regular wave on a uniform current (`waveOnCurrent`) | -- |
 | `tutorials/floatStepperWaveIsoFoam` | `floatStepperWaveIsoFoam` | a box moored with MoorDyn v2 in regular waves (about 5 min on one core) | -- |
 | `tutorials/floatStepperWaveIsoFoam_stiffnessMatrix` | `floatStepperWaveIsoFoam` | the same box with a linear 6x6 mooring stiffness matrix derived from the MoorDyn file; `Allrun` derives C, runs the C-matrix and MoorDyn cases side by side and plots the comparison (about 20 min on two cores); see its `README.md` | -- |

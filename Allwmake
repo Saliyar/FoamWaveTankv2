@@ -484,6 +484,9 @@ fi
 # The same restraint for sixDoFRigidBodyMotion (waveFoam, waveIsoFoam)
 ( cd src/mooringStiffnessMatrixSixDoF; wmake libso )
 
+# Time-dependent force at a point of the body, e.g. a rotor thrust (no MoorDyn needed)
+( cd src/sixDoFPointForce; wmake libso )
+
 ## UTILITIES
 # Pre-processing utilities
 echo ""
@@ -614,7 +617,7 @@ do
 done
 for l in libwaves2Foam.so libGrid2Grid.so libmoordyn_v1.so libmoordyn.so \
          libmoorDynR1SixDoF.so libmoorDynR2SixDoF.so libmooringStiffnessMatrix.so \
-         libmooringStiffnessMatrixSixDoF.so
+         libmooringStiffnessMatrixSixDoF.so libsixDoFPointForce.so
 do
     [ -f "$WAVES_LIBBIN/$l" ] || BUILD_FAILED="$BUILD_FAILED $l"
 done
