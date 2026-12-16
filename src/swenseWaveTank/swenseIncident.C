@@ -709,6 +709,7 @@ Foam::vector Foam::swenseIncident::airUP
 
     if (sfFast_)
     {
+        if (!sfHaveA_[ip]) pointAir(ip);
         p = pAPt_[ip] - rhoAir_*magG_*zw;
         return toMesh(UAPt_[ip]);
     }
@@ -800,6 +801,7 @@ Foam::vector Foam::swenseIncident::waterUAt
     const scalar t
 ) const
 {
+    if (sfFast_ && !sfHaveW_[ip]) pointWater(ip);
     return fastEval_ ? UPt_[ip] : waterU(pts_[ip], t);
 }
 
@@ -810,6 +812,7 @@ Foam::scalar Foam::swenseIncident::waterPAt
     const scalar t
 ) const
 {
+    if (sfFast_ && !sfHaveW_[ip]) pointWater(ip);
     return
         fastEval_
       ? rhoWater_*(pExPt_[ip] - magG_*(pts_[ip] - refPos_).z())

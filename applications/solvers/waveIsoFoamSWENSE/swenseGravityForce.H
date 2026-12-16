@@ -85,7 +85,7 @@ const surfaceScalarField gravityFc
 // otherwise
 const surfaceScalarField& ghfInc = geoGravity ? geoGravity->ghfI() : ghf;
 
-if (geoGravity && pimple.firstIter())
+if (geoGravity && pimple.firstIter() && swenseLogNow)
 {
     // Exactness check: alpha1 = alphaI must give 0
     const scalar dA = gMax(mag(alpha1.primitiveField() - alphaI.primitiveField()));

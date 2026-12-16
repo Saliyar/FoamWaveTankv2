@@ -152,10 +152,11 @@ class swenseIncident
 
         //- [option A] Grid2Grid values at all flat points for the current step
         bool fastEval_;
-        scalarField etaPt_, pExPt_;
+        scalarField etaPt_;
+        mutable scalarField pExPt_;
         //- One flat point per distinct (x, y) row, to read eta of the row
         labelList rowPt_;
-        vectorField UPt_;
+        mutable vectorField UPt_;
 
         //- Air density (Air2Air pressure is linear in it; hydrostatic -rho_a g z)
         const scalar rhoAir_;
@@ -200,8 +201,12 @@ class swenseIncident
         vectorField sfUG_;
         labelList sfPIx_;                   // per flat point: first x node and weights
         scalarList sfPWx_;
-        scalarField pExSPt_, pAPt_;         // per flat point: pExcess on the surface, Air2Air pressure
-        vectorField UAPt_;                  // per flat point: Air2Air velocity, wave frame
+        mutable scalarField pAPt_;
+        mutable boolList sfHaveW_, sfHaveA_;  // point values of this time found (pointWater, pointAir)
+        vectorField sfUA_;                  // Air2Air velocity and pressure at the air nodes
+        scalarField sfPA_;
+        scalarField pExSPt_;         // per flat point: pExcess on the surface, Air2Air pressure
+        mutable vectorField UAPt_;                  // per flat point: Air2Air velocity, wave frame
 
         // streamFluxTable (waveProperties, default off): the Grid2Grid values of the grid nodes at every HOS record up to
         // endTime are computed once at the start, shared over the processors, and written to waveTable/part_<rank>.
@@ -221,6 +226,8 @@ class swenseIncident
         scalar etaGrid(const point& p) const;
 
         void setupFast();
+        void pointWater(const label ip) const;
+        void pointAir(const label ip) const;
         void evaluateFast(const scalar t);
 
         // Last result of exactAlpha() and its time (static mesh only)

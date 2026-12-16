@@ -249,6 +249,8 @@ void Foam::swenseIncident::setupFast()
     pExSPt_.setSize(n, 0.0);
     pAPt_.setSize(n, 0.0);
     UAPt_.setSize(n, vector::zero);
+    sfHaveW_.setSize(n, false);
+    sfHaveA_.setSize(n, false);
 }
 
 
@@ -288,9 +290,9 @@ void Foam::swenseIncident::evaluateFast(const scalar t)
         g2g_->evaluatePoints(t, sfEtaG_, sfUG_, sfPExG_);
     }
 
-    vectorField UA(nx*na);
-    scalarField pA(nx*na);
-    forAll(UA, k) air_->solver().flowTables(sfAirIx_[k], sfAirIy_[k], sfAirIz_[k], UA[k], pA[k]);
+    sfUA_.resize_nocopy(nx*na);
+    sfPA_.resize_nocopy(nx*na);
+    forAll(sfUA_, k) air_->solver().flowTables(sfAirIx_[k], sfAirIy_[k], sfAirIz_[k], sfUA_[k], sfPA_[k]);
 
     // Excess pressure on the surface, per column
     scalarList pS(nx);
@@ -302,15 +304,12 @@ void Foam::swenseIncident::evaluateFast(const scalar t)
         for (label m = 0; m < 4; ++m) pS[i] += w[m]*sfPExG_[i*nw + k + m];
     }
 
-    // Points: water up to the band above the sea level, air down to the band below it; a point further off takes the
-    // value at the edge of the band (the blend uses water only where alphaI > 0 and air only where alphaI < 1)
-    const scalar zW = seaLevel_ + sfBand_, zA = seaLevel_ - sfBand_;
+    // Points: surface height and pressure now; the water and air values at the first use (pointWater, pointAir), since
+    // most points need only one of them
     forAll(pts_, ip)
     {
         const scalar* wx = &sfPWx_[4*ip];
         const label ix = sfPIx_[ip];
-        const scalar z = pts_[ip].z();
-
         scalar eta = 0, ps = 0;
         for (label m = 0; m < 4; ++m)
         {
@@ -319,45 +318,64 @@ void Foam::swenseIncident::evaluateFast(const scalar t)
         }
         etaPt_[ip] = eta;
         pExSPt_[ip] = ps;
+    }
+    sfHaveW_ = false;
+    sfHaveA_ = false;
+}
 
-        scalar wz[4];
+
+// Water values at point ip: up to the band above the sea level; a point further up takes the value at the edge of the band
+// (the blend uses water only where alphaI > 0)
+void Foam::swenseIncident::pointWater(const label ip) const
+{
+    sfHaveW_[ip] = true;
+    const scalar* wx = &sfPWx_[4*ip];
+    const label ix = sfPIx_[ip], nw = sfNzW_;
+    scalar wz[4];
+    const label k = lagrange4((min(pts_[ip].z(), seaLevel_ + sfBand_) - sfZb_)/sfDz_, nw, wz);
+    vector u(Zero);
+    scalar p = 0;
+    for (label m = 0; m < 4; ++m)
+    {
+        for (label l = 0; l < 4; ++l)
         {
-            const label k = lagrange4((min(z, zW) - sfZb_)/sfDz_, nw, wz);
-            vector u(Zero);
-            scalar p = 0;
-            for (label m = 0; m < 4; ++m)
-            {
-                for (label l = 0; l < 4; ++l)
-                {
-                    const scalar w = wx[m]*wz[l];
-                    const label q = (ix + m)*nw + k + l;
-                    u += w*sfUG_[q];
-                    p += w*sfPExG_[q];
-                }
-            }
-            UPt_[ip] = u;
-            pExPt_[ip] = p;
-        }
-        if (z >= zA)
-        {
-            const label k = lagrange4((z - sfZa_)/sfDz_, na, wz);
-            vector u(Zero);
-            scalar p = 0;
-            for (label m = 0; m < 4; ++m)
-            {
-                for (label l = 0; l < 4; ++l)
-                {
-                    const scalar w = wx[m]*wz[l];
-                    const label q = (ix + m)*na + k + l;
-                    u += w*UA[q];
-                    p += w*pA[q];
-                }
-            }
-            UAPt_[ip] = u;
-            pAPt_[ip] = p;
+            const scalar w = wx[m]*wz[l];
+            const label q = (ix + m)*nw + k + l;
+            u += w*sfUG_[q];
+            p += w*sfPExG_[q];
         }
     }
+    UPt_[ip] = u;
+    pExPt_[ip] = p;
 }
+
+
+// Air values at point ip, down to the band below the sea level
+void Foam::swenseIncident::pointAir(const label ip) const
+{
+    sfHaveA_[ip] = true;
+    const scalar z = pts_[ip].z();
+    if (z < seaLevel_ - sfBand_) return;
+    const scalar* wx = &sfPWx_[4*ip];
+    const label ix = sfPIx_[ip], na = sfNzA_;
+    scalar wz[4];
+    const label k = lagrange4((z - sfZa_)/sfDz_, na, wz);
+    vector u(Zero);
+    scalar p = 0;
+    for (label m = 0; m < 4; ++m)
+    {
+        for (label l = 0; l < 4; ++l)
+        {
+            const scalar w = wx[m]*wz[l];
+            const label q = (ix + m)*na + k + l;
+            u += w*sfUA_[q];
+            p += w*sfPA_[q];
+        }
+    }
+    UAPt_[ip] = u;
+    pAPt_[ip] = p;
+}
+
 
 Foam::scalar Foam::swenseIncident::etaGrid(const point& p) const
 {
