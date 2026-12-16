@@ -1,0 +1,2 @@
+EXE_INC = -DOFVERSION=2506 -DEXTBRANCH=0 -DXVERSION=2506 -DOFPLUSBRANCH=1 -I$(LIB_SRC)/finiteVolume/lnInclude -I$(LIB_SRC)/meshTools/lnInclude -I$(WAVES_SRC)/waves2Foam/lnInclude -I$(WAVES_GSL_INCLUDE)
+LIB_LIBS = -lfiniteVolume -lmeshTools -L$(WAVES_LIBBIN) -lwaves2Foam
