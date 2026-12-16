@@ -57,10 +57,8 @@ restraints
 - The hub position is that of the previous time step when `nOuterCorrectors` is 1, as for the other restraints.
 - Only the force is applied. Include the mass and inertia of the tower and rotor in `mass`, `centreOfMass` and
   `momentOfInertia` of the body.
-- This restraint is for `waveFoam` and `waveIsoFoam`. For FloatStepper add `floatStepperPointForce` to `libs` and, in
-  the `restraints` of `floaterMeshMotionSolverCoeffs`, write `floaterMotionRestraint tabulatedPointForce;` in place of
-  `sixDoFRigidBodyMotionRestraint tabulatedPointForce;`. The other keywords are the same. `report no;` in the
-  restraint itself switches off the log line.
+- This restraint is for `waveFoam` and `waveIsoFoam`. For FloatStepper see
+  `tutorials/floatStepperWaveIsoFoam_hubThrust`.
 
 ## Expected result
 

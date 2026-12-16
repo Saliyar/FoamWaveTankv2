@@ -1,0 +1,69 @@
+#!/bin/sh
+#------------------------------------------------------------------------------
+# Moored box in regular waves with a thrust time series at hub height,
+# FloatStepper body motion
+#
+#   ./Allrun                 23 s
+#   ./Allrun -endTime 10     shorter run
+#
+# Steps
+#   1. copy case/ to two run folders, same mesh, waves and MoorDyn mooring:
+#        waveOnly/     without the hubThrust restraint
+#        waveThrust/   with floaterMotionRestraint tabulatedPointForce
+#   2. run both with floatStepperWaveIsoFoam at the same time, one core each
+#   3. compare the motions -> hubThrust.png
+#------------------------------------------------------------------------------
+cd "${0%/*}" || exit 1                              # Run from this directory
+. ${WM_PROJECT_DIR:?}/bin/tools/RunFunctions        # Tutorial run functions
+
+endTime=23
+while [ "$#" -gt 0 ]
+do
+    case "$1" in
+        -endTime) endTime="$2"; shift 2 ;;
+        *) echo "Usage: ./Allrun [-endTime T]"; exit 1 ;;
+    esac
+done
+
+for run in waveOnly waveThrust
+do
+    if [ -d $run ]
+    then
+        echo "$run/ exists, run ./Allclean first"
+        exit 1
+    fi
+done
+
+# ---- 1. set up and pre-process ----------------------------------------------
+for run in waveOnly waveThrust
+do
+    cp -r case $run
+    sed -i "s/^endTime .*/endTime         $endTime;/" $run/system/controlDict
+    if [ $run = waveOnly ]
+    then
+        foamDictionary $run/constant/dynamicMeshDict -remove \
+            -entry solvers/box/floaterMeshMotionSolverCoeffs/restraints/hubThrust \
+            > /dev/null
+    fi
+    (
+        cd $run || exit 1
+        touch $run.foam
+        restore0Dir
+        runApplication blockMesh
+        runApplication setFields
+    )
+done
+
+# ---- 2. run -------------------------------------------------------------------
+for run in waveOnly waveThrust
+do
+    (cd $run && runApplication $(getApplication)) &
+done
+wait
+
+# ---- 3. compare ----------------------------------------------------------------
+python3 scripts/plotHubThrust.py > log.plotHubThrust 2>&1 \
+    || echo "plotHubThrust.py failed, see log.plotHubThrust"
+cat log.plotHubThrust
+
+#------------------------------------------------------------------------------

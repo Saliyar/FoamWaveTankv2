@@ -160,6 +160,7 @@ Copy a tutorial to a working folder and run `./Allrun` there (`./Allclean` reset
 | `tutorials/WaveOnCurrent` | `waveIsoFoam` | a regular wave on a uniform current (`waveOnCurrent`) | -- |
 | `tutorials/floatStepperWaveIsoFoam` | `floatStepperWaveIsoFoam` | a box moored with MoorDyn v2 in regular waves (about 5 min on one core) | -- |
 | `tutorials/floatStepperWaveIsoFoam_stiffnessMatrix` | `floatStepperWaveIsoFoam` | the same box with a linear 6x6 mooring stiffness matrix derived from the MoorDyn file; `Allrun` derives C, runs the C-matrix and MoorDyn cases side by side and plots the comparison (about 20 min on two cores); see its `README.md` | -- |
+| `tutorials/floatStepperWaveIsoFoam_hubThrust` | `floatStepperWaveIsoFoam` | the `waveIsoFoam_hubThrust` case with FloatStepper body motion: a thrust time series (CSV file) at a hub 0.5 m above the water; `Allrun` runs the box with and without thrust and plots the comparison (about 15 min on two cores); see its `README.md` | -- |
 | `tutorials/floatStepperSWENSE` | `floatStepperSWENSE` | the moored box with SWENSE: incident Stokes II wave from the theory, FloatStepper body motion, coarse free-surface mesh (about 15 min on one core); see its `README.md` | fluxinator (default build) |
 | `tutorials/postProcessingScript` | MATLAB | wave comparison, spectra, peak statistics | -- |
 
