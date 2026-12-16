@@ -69,8 +69,8 @@ The thrust of this tutorial is a synthetic series (0.1 s samples, 2 s ramp, mean
 
 | Mean over the last 5 wave periods | Surge [mm] | Pitch [deg] | `waveIsoFoam_hubThrust`: surge | pitch |
 |---|---|---|---|---|
-| wave only | 6.6 | 0.72 | 6.9 | 0.62 |
-| wave + thrust | 8.5 | 5.06 | 9.5 | 4.92 |
+| wave only | 6.8 | 0.77 | 6.9 | 0.62 |
+| wave + thrust | 8.7 | 5.17 | 9.5 | 4.92 |
 
 The thrust acts high above the box, so it mainly tilts it; the surge is still dominated by the wave.
 `validation/hubThrust.png` is the plot of this run.
