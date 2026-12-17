@@ -1,0 +1,3 @@
+Grid2GridTable.C
+
+LIB = $(WAVES_LIBBIN)/libGrid2GridTable

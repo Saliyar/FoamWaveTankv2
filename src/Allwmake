@@ -52,6 +52,9 @@ fi
 
 (cd waves2FoamProcessing; wmake libso)
 
+# Wave table of the HOS wave (Grid2GridTable, externalForcing of the conventional solvers)
+(cd waveTableLib        ; wmake libso)
+
 # SWENSE library (depends on waves2Foam and waves2FoamProcessing)
 (cd swenseWaveTank      ; wmake libso)
 

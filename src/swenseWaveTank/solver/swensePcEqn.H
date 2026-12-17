@@ -92,10 +92,15 @@
     }
 
     SWT(21)
+    // Ucf, p and p_rgh are read after the last corrector only (Ucf as old-time value)
+    const bool lastCorr = pimple.corrPISO() == pimple.nCorrPISO();
+    if (lastCorr)
+    {
     Ucf = fvc::interpolate(Uc);
     {
         surfaceVectorField n(mesh.Sf()/mesh.magSf());
         Ucf += n*(phiComp/mesh.magSf() - (n & Ucf));
+    }
     }
 
     // Face coefficient for the flux correction after the next mesh motion
@@ -129,10 +134,10 @@
         // forces, sixDoF and output read this p
         p == (hydroDiscrete ? pIncD : incident.pInc()) - deltaHeld + pc + Drho*gh;
     }
-    else
+    else if (lastCorr)
     {
         p == (hydroDiscrete ? pIncD : incident.pInc()) + pc + Drho*gh;
     }
 
-    p_rgh == p - rho*gh;
+    if (lastCorr) p_rgh == p - rho*gh;
 }

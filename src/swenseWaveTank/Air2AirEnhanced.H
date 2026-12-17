@@ -83,6 +83,9 @@ class Air2AirEnhanced
     mutable std::vector<scalar> EzT_;                          // [row][kept], < 0 if cut
     bool updated_;
 
+    // Tables of streamGrid(): [row][kept mode]
+    mutable std::vector<scalar> sgS_, sgC_, sgE_;
+
     // Theory source (source theory): periodic basis, sine coefficients B and
     // the t = 0 coefficients from the wave theory, rotated in update(t)
     bool theory_;
@@ -173,7 +176,16 @@ public:
     //  buildTables(). Rows ix, iy, iz as returned by buildTables()
     void flowTables(label ix, label iy, label iz, vector& U, scalar& Pd) const;
 
+    //- Stream function psi [m^2/s] of the air flow on a tensor grid (long-crested waves only):
+    //  u = d(psi)/dz, w = -d(psi)/dx. x, z as for velocity(). Trig and exp are stored at the first call.
+    //  psi[i*nz + j] is the value at x[i], z[j]
+    void streamGrid(const scalarList& x, const scalarList& z, scalarList& psi) const;
+
     int getNt() const { return nt_; }
+
+    //- Time interpolation of update() as weights of six records: value(t) = sum_i w[i] record(i0 + i).
+    //  Same window and spline as Grid2Grid (nRec records of spacing dt). Returns i0
+    static int recordWeights(scalar t, scalar dt, int nRec, scalar* w);
     scalar getDt() const { return dt_*std::sqrt(h_/g_); }   // [s]
     int getOrder() const { return order_; }
     scalar kCut() const { return kcut_/h_; }                 // [1/m]

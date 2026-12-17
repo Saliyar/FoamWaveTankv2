@@ -45,6 +45,11 @@ Foam::scalar Foam::swenseSurface::signedPointToSurfaceDistance
     const point& pp
 ) const
 {
+    if (etaFn_)
+    {
+        return pp.z() - etaFn_(pp);
+    }
+
     if (Tsoft_ > 0)
     {
         return pp.z() - swenseRamp::factor(Tsoft_, t_)*ext_.eta(pp, t_);

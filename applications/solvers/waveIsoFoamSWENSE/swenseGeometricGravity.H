@@ -62,6 +62,9 @@ class swenseGeometricGravity
     autoPtr<surfaceScalarField> ghfA_;
     autoPtr<surfaceScalarField> ghfI_;
 
+    //- -ghI_f snGrad(rhoI) of the last call
+    autoPtr<surfaceScalarField> FI_;
+
     static const geometricGravityModel& geo(const autoPtr<gravityModel>& m)
     {
         return refCast<const geometricGravityModel>(m());
@@ -98,7 +101,7 @@ public:
         const word rhoIName(rhoI.name());
 
         // alpha1: the registry as it is (alpha1 reconstruction, rho)
-        modelA_->force();
+        tmp<surfaceScalarField> tFA(modelA_->force());
         ghfA_.reset(new surfaceScalarField("ghfA", geo(modelA_).ghf()));
 
         // alphaI: its reconstruction and rhoI under the looked-up names
@@ -112,7 +115,7 @@ public:
         rho.rename(rhoName + "_swenseGeoA");
         rhoI.rename(rhoName);
 
-        modelI_->force();
+        FI_.reset(new surfaceScalarField("ghForceI", modelI_->force()));
         ghfI_.reset(new surfaceScalarField("ghfI", geo(modelI_).ghf()));
 
         rhoI.rename(rhoIName);
@@ -120,12 +123,12 @@ public:
         recI_.checkOut();
         recA_.checkIn();
 
-        return
-            -(ghfA_()*fvc::snGrad(rho) - ghfI_()*fvc::snGrad(rhoI));
+        return tFA - FI_();
     }
 
     const surfaceScalarField& ghfA() const { return ghfA_(); }
     const surfaceScalarField& ghfI() const { return ghfI_(); }
+    const surfaceScalarField& forceI() const { return FI_(); }
 };
 
 } // End namespace Foam

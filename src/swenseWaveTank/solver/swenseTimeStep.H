@@ -39,6 +39,19 @@
 
         CoNumS = 0.5*gMax(sumPhi/mesh.V().field())*dt;
 
+        // coCellLog (controlDict, default off): the cell that sets the step
+        if (cd.getOrDefault<bool>("coCellLog", false))
+        {
+            const scalarField rate(0.5*dt*sumPhi/mesh.V().field());
+            const label c = findMax(rate);
+            if (rate[c] >= CoNumS)
+            {
+                Pout<< "COCELL t " << runTime.value() << " Co " << rate[c] << " x " << mesh.C()[c].x() << " y "
+                    << mesh.C()[c].y() << " z " << mesh.C()[c].z() << " a1 " << alpha1[c] << " aI " << alphaI[c]
+                    << " U " << mag(U[c]) << " Uc " << mag(Uc[c]) << " V " << mesh.V()[c] << endl;
+            }
+        }
+
         if (ucCellLogCo)
         {
             const scalarField rate(sumPhi/mesh.V().field());

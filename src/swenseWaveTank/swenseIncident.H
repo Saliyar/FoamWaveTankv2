@@ -46,6 +46,7 @@ SourceFiles
 #ifndef swenseIncident_H
 #define swenseIncident_H
 
+#include <vector>
 #include "fvMesh.H"
 #include "volFields.H"
 #include "surfaceFields.H"
@@ -58,6 +59,7 @@ SourceFiles
 #include "swenseRamp.H"
 #include "swenseHeightRampForcing.H"
 #include "PtrList.H"
+#include <fstream>
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
@@ -150,10 +152,11 @@ class swenseIncident
 
         //- [option A] Grid2Grid values at all flat points for the current step
         bool fastEval_;
-        scalarField etaPt_, pExPt_;
+        scalarField etaPt_;
+        mutable scalarField pExPt_;
         //- One flat point per distinct (x, y) row, to read eta of the row
         labelList rowPt_;
-        vectorField UPt_;
+        mutable vectorField UPt_;
 
         //- Air density (Air2Air pressure is linear in it; hydrostatic -rho_a g z)
         const scalar rhoAir_;
@@ -173,6 +176,70 @@ class swenseIncident
         //  with the weights of the water side (levels airI0_, airI1_, weights
         //  airW0_, airW1_ of the last evaluate(); index < 0: weight 0)
         const swenseHeightRampForcing* hr_;
+
+        // Incident flux from the stream function (waveProperties streamFlux, default off; swenseStreamFlux.C).
+        // Water: psi = int u dz from the bottom on a small x-z grid in the wave frame, whose points are appended
+        // to pts_; air: psi of the Air2Air modes, joined to the water value at the surface z = eta(x, t)
+        bool streamFlux_;
+        scalar sfDx_, sfDz_, sfBand_;       // grid spacing; half height of the overlap band about the sea level
+        label offPsi_;
+        label sfI0_, sfNx_, sfNzW_, sfNzA_;
+        scalar sfZb_, sfZa_;
+        labelList sfIx_, sfIzW_, sfIzA_;    // per mesh point: first stencil node in x, z (water), z (air)
+        scalarList sfWx_, sfWzW_, sfWzA_;   // per mesh point: 4 Lagrange weights each
+        labelList sfFacePt_, sfFaceStart_;  // per face: its points and the weights of psi in the flux
+        scalarList sfFaceW_;
+        mutable scalarList sfPsiA_;
+
+        // streamFluxFast (waveProperties, default off): the wave models are evaluated at the nodes of the x-z grid
+        // only; the values at the cell and boundary face centres are 4 x 4 Lagrange interpolations of them. No face
+        // velocity UfInc (the flux comes from psi).
+        bool sfFast_;
+        pointField sfPts_;                  // water nodes
+        labelList sfAirIx_, sfAirIy_, sfAirIz_;     // Air2Air table rows of the air nodes
+        scalarField sfEtaG_, sfPExG_;       // Grid2Grid values at the water nodes
+        vectorField sfUG_;
+        labelList sfPIx_;                   // per flat point: first x node and weights
+        scalarList sfPWx_;
+        mutable scalarField pAPt_;
+        mutable boolList sfHaveW_, sfHaveA_;  // point values of this time found (pointWater, pointAir)
+        vectorField sfUA_;                  // Air2Air velocity and pressure at the air nodes
+        scalarField sfPA_;
+        scalarField pExSPt_;         // per flat point: pExcess on the surface, Air2Air pressure
+        mutable vectorField UAPt_;                  // per flat point: Air2Air velocity, wave frame
+
+        // streamFluxTable (waveProperties, default off): the Grid2Grid values of the grid nodes at every HOS record up to
+        // endTime are computed once at the start, shared over the processors, and written to waveTable/part_<rank>.
+        // Each step reads the six records of the Grid2Grid time window and applies its time spline; Grid2Grid itself
+        // is not updated any more.
+        bool sfTable_{false};
+        label tabI0_, tabNx_, tabN_, tabPer_;   // first x node, x nodes, records, records per processor
+        scalar tabDt_;
+        autoPtr<std::ifstream> tabIn_;
+        label tabPart_{-1};
+        labelList tabIdx_;                  // record held in each of the six slots
+        List<scalarList> tabVal_;
+        void buildTable();
+        const scalarList& tableRecord(const label r);
+
+        // eta of the last evaluate() at any point, from the grid columns
+        scalar etaGrid(const point& p) const;
+
+        void setupFast();
+        void pointWater(const label ip) const;
+        void pointAir(const label ip) const;
+        void evaluateFast(const scalar t);
+
+        // Last result of exactAlpha() and its time (static mesh only)
+        mutable autoPtr<volScalarField> exactA_;
+        mutable scalar exactT_{-1e300};
+
+        void buildStreamGrid(std::vector<point>& pts);
+
+        //- Interpolation of the mesh points and edge weights of the faces (streamPoints), of the cell and boundary face
+        //  centres (streamCentres) on the x-z grid, for the current mesh
+        void streamPoints();
+        void streamCentres();
         dictionary a2aDict_;
         PtrList<Air2AirWrapper> airLev_;
         label airI0_, airI1_;
@@ -304,6 +371,17 @@ public:
         //- Evaluate the water and air wave models for time t (no blending).
         //  Call once per time step before blendAlpha() and blend()
         void evaluate(const scalar t);
+
+        bool streamFlux() const { return streamFlux_; }
+
+        bool streamFluxFast() const { return sfFast_; }
+
+        // True if Grid2Grid needs no update per step
+        bool tableOn() const { return sfTable_; }
+
+        // Volume flux of the incident field at the time of evaluate(), divergence-free to round-off in every cell
+        // alphaI: the points of wet cells take the water value (see swenseStreamFlux.C)
+        void streamFlux(surfaceScalarField& phiI, const volScalarField& alphaI) const;
 
         //- Momentum blend of the incident fields at the time of the last
         //  evaluate(), with the incident volume fraction alphaI (spec steps
