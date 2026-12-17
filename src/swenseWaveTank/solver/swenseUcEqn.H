@@ -71,9 +71,15 @@
         limitedClosure && !swenseNoMeshDdtUc
      && runTime.controlDict().getOrDefault<bool>("swenseFastIncTerm", false);
 
+    // swenseIncTermLean: the same term in one pass over the faces (swenseIncTermLean.H), for the settings it covers
+    const bool leanIncTerm =
+        fastIncTerm && incidentNoResetSource
+     && !mesh.thisDb().lookupObject<IOdictionary>("waveProperties").lookupOrDefault<Switch>("convTotalLimiter", false)
+     && runTime.controlDict().getOrDefault<bool>("swenseIncTermLean", false);
+
     tmp<volVectorField> tIncI;
 
-    if (fastIncTerm)
+    if (fastIncTerm && !leanIncTerm)
     {
         tIncI =
             fvc::ddt(rhoI, UI) + fvc::div(rhoPhiI, UI, convScheme)
@@ -98,7 +104,10 @@
     volVectorField incTerm
     (
         "incTerm",
-        fastIncTerm
+        leanIncTerm
+      ? tmp<volVectorField>(new volVectorField(IOobject("incTerm0", runTime.timeName(), mesh), mesh,
+            dimensionedVector(dimForce/dimVolume, Zero)))
+      : fastIncTerm
       ? (
             fvc::ddt(rho, UI) + fvc::div(rhoPhi, UI, convScheme)
           - viscUI(muOf(alpha1)())
@@ -257,7 +266,11 @@
 
         Info<< "SWENSE limitedClosure: lam = 0 cells " << nZero << endl;
 
-        if (fastIncTerm)
+        if (leanIncTerm)
+        {
+            #include "swenseIncTermLean.H"
+        }
+        else if (fastIncTerm)
         {
             incTerm -= lam*tIncI();
         }
@@ -272,7 +285,7 @@
     }
 
     // incidentNoResetSource: remove the reset mass sources from the inertia terms of UI (swenseSetup.H)
-    if (incidentNoResetSource)
+    if (incidentNoResetSource && !leanIncTerm)
     {
         const volScalarField S1(fvc::ddt(rho) + fvc::div(rhoPhi));
         const volScalarField SI(fvc::ddt(rhoI) + fvc::div(rhoPhiI));
@@ -395,7 +408,7 @@
     (
         "faceG",
     #ifdef FLUXINATOR_GRAVITY
-        (fvc::snGrad(tpIncRgh()) + ghfInc*fvc::snGrad(rhoI))
+        (geoGravity ? fvc::snGrad(tpIncRgh()) - geoGravity->forceI() : fvc::snGrad(tpIncRgh()) + ghfInc*fvc::snGrad(rhoI))
     #else
         (fvc::snGrad(tpIncRgh()) + ghf*fvc::snGrad(rhoI))
     #endif

@@ -159,7 +159,7 @@ int main(int argc, char *argv[])
         incident.setLog(swenseLogNow);
 
         // Grid2Grid record update (once per step)
-        externalWave->step();
+        if (!incident.tableOn()) { externalWave->step(); }
 
         // Snapshot of the level-n state (spec item 2)
         #include "fsTakeSnapshot.H"

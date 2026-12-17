@@ -22,6 +22,7 @@ SourceFiles
 #include "convexPolyhedral.H"
 #include "externalWaveForcing.H"
 #include "swenseRamp.H"
+#include <functional>
 
 // * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * //
 
@@ -46,6 +47,9 @@ class swenseSurface
 
         //- Start-up ramp time (rampTsoft in waveProperties, 0 = none)
         const scalar Tsoft_;
+
+        //- eta(x, y) used instead of ext_ when set
+        std::function<scalar(const point&)> etaFn_;
 
     // Protected member functions (overrides of convexPolyhedral)
 
@@ -78,6 +82,8 @@ public:
 
         //- Set the time at which the surface is evaluated
         void setTime(const scalar t);
+
+        void setEta(const std::function<scalar(const point&)>& f) { etaFn_ = f; }
 
         //- Wetted (water-side) volume of cell celli
         scalar wetVolume(const label celli);

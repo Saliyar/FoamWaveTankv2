@@ -202,6 +202,10 @@ Foam::swenseIncident::swenseIncident
         dimensionedVector("UfInc", dimVelocity, vector::zero)
     ),
     hr_(dynamic_cast<const swenseHeightRampForcing*>(&ext)),
+    streamFlux_
+    (
+        mesh.thisDb().lookupObject<IOdictionary>("waveProperties").lookupOrDefault<bool>("streamFlux", false)
+    ),
     a2aDict_(),
     airLev_(),
     airI0_(-1),
@@ -349,9 +353,32 @@ Foam::swenseIncident::swenseIncident
     g2g_ = dynamic_cast<const waveTheories::Grid2Grid*>(&ext_);
     fastEval_ = false;
 
+    sfDx_ = wp.lookupOrDefault<scalar>("streamFluxDx", 0.05);
+    sfDz_ = wp.lookupOrDefault<scalar>("streamFluxDz", 0.05);
+    sfBand_ = wp.lookupOrDefault<scalar>("streamFluxBand", 0.5);
+    if (streamFlux_ && (!g2g_ || !air_.valid() || airFill_ != "air2air" || Tsoft_ > 0
+        || (mesh.dynamic() && !wp.lookupOrDefault<bool>("streamFluxFast", false))))
+    {
+        FatalIOErrorInFunction(wp)
+            << "streamFlux needs a Grid2Grid wave, airFill air2air, no Tsoft ramp and, on a moving mesh, streamFluxFast" << exit(FatalIOError);
+    }
+
+    sfFast_ = streamFlux_ && wp.lookupOrDefault<bool>("streamFluxFast", false);
+    if (sfFast_ && (!alphaHExact(mesh.thisDb()) || pContinuous_ == "air"))
+    {
+        FatalIOErrorInFunction(wp)
+            << "streamFluxFast needs alphaHExact true and incidentPressureContinuous off or water" << exit(FatalIOError);
+    }
+
     buildPointTables();
 
-    if (g2g_)
+    if (sfFast_)
+    {
+        setupFast();
+        sfTable_ = wp.lookupOrDefault<bool>("streamFluxTable", false);
+        if (sfTable_) buildTable();
+    }
+    else if (g2g_)
     {
         // [option A] stored spline basis of all points, once
         g2g_->setupPoints(pts_);
@@ -391,6 +418,7 @@ void Foam::swenseIncident::buildPointTables()
 
     forAll(Cf, facei)
     {
+        if (sfFast_) break;
         pts.push_back(Cf[facei]);
     }
 
@@ -403,6 +431,16 @@ void Foam::swenseIncident::buildPointTables()
             pts.push_back(Cf.boundaryField()[patchi][facei]);
         }
     }
+
+    offPsi_ = label(pts.size());
+    if (sfFast_)
+    {
+        std::vector<point> nodes;
+        buildStreamGrid(nodes);
+        sfPts_.setSize(label(nodes.size()));
+        forAll(sfPts_, i) sfPts_[i] = nodes[i];
+    }
+    else if (streamFlux_) buildStreamGrid(pts);
 
     const label n = label(pts.size());
 
@@ -449,7 +487,7 @@ void Foam::swenseIncident::buildPointTables()
     Info<< "SWENSE point tables: " << n << " points, " << etaRows.size()
         << " distinct (x, y) for eta" << endl;
 
-    if (air_.valid())
+    if (air_.valid() && !sfFast_)
     {
         airTables(air_());
     }
@@ -611,6 +649,10 @@ Foam::scalar Foam::swenseIncident::waterPContinuous
     }
 
     const scalar eta = etaAt(ip, t);
+    if (sfFast_)
+    {
+        return pw - (rhoWater_*(pExSPt_[ip] - magG_*eta) + rhoAir_*magG_*eta);
+    }
     point xs(pts_[ip]);
     xs.z() = refPos_.z() + eta;
 
@@ -664,6 +706,13 @@ Foam::vector Foam::swenseIncident::airUP
     {
         p = airPContinuous(ip, -rhoAir_*magG_*zw);
         return vector::zero;
+    }
+
+    if (sfFast_)
+    {
+        if (!sfHaveA_[ip]) pointAir(ip);
+        p = pAPt_[ip] - rhoAir_*magG_*zw;
+        return toMesh(UAPt_[ip]);
     }
 
     vector Uw;
@@ -753,6 +802,7 @@ Foam::vector Foam::swenseIncident::waterUAt
     const scalar t
 ) const
 {
+    if (sfFast_ && !sfHaveW_[ip]) pointWater(ip);
     return fastEval_ ? UPt_[ip] : waterU(pts_[ip], t);
 }
 
@@ -763,6 +813,7 @@ Foam::scalar Foam::swenseIncident::waterPAt
     const scalar t
 ) const
 {
+    if (sfFast_ && !sfHaveW_[ip]) pointWater(ip);
     return
         fastEval_
       ? rhoWater_*(pExPt_[ip] - magG_*(pts_[ip] - refPos_).z())
@@ -952,6 +1003,12 @@ bool Foam::swenseIncident::alphaHExact(const objectRegistry& db)
 Foam::tmp<Foam::volScalarField>
 Foam::swenseIncident::exactAlpha(const scalar t) const
 {
+    // Same time on a static mesh: the relaxation target and the exact reset ask for the same field
+    if (exactA_.valid() && exactT_ == t && !mesh_.dynamic())
+    {
+        return tmp<volScalarField>(new volScalarField("alphaExact", exactA_()));
+    }
+
     tmp<volScalarField> talpha
     (
         new volScalarField
@@ -965,6 +1022,10 @@ Foam::swenseIncident::exactAlpha(const scalar t) const
     volScalarField& alpha = talpha.ref();
 
     swenseSurface surf(mesh_, ext_, t);
+    if (sfFast_ && etaTime_ == t)
+    {
+        surf.setEta([this](const point& p) { return etaGrid(p); });
+    }
 
     // Signed distance d = z - eta at every mesh point, as the cut uses it
     const pointField& P = mesh_.points();
@@ -972,6 +1033,18 @@ Foam::swenseIncident::exactAlpha(const scalar t) const
     {
         const scalar Tsoft = swenseRamp::Tsoft(mesh_.thisDb());
         const scalar f = Tsoft > 0 ? swenseRamp::factor(Tsoft, t) : 1.0;
+        if (sfFast_ && etaTime_ == t)
+        {
+            forAll(P, pi)
+            {
+                const scalar* wx = &sfWx_[4*pi];
+                const label ix = sfIx_[pi];
+                scalar eta = 0;
+                for (label m = 0; m < 4; ++m) eta += wx[m]*sfEtaG_[(ix + m)*sfNzW_];
+                d[pi] = P[pi].z() - eta;
+            }
+        }
+        else
         forAll(P, pi)
         {
             d[pi] = P[pi].z() - f*ext_.eta(P[pi], t);
@@ -1034,6 +1107,12 @@ Foam::swenseIncident::exactAlpha(const scalar t) const
                   : 0.0;
             }
         }
+    }
+
+    if (!mesh_.dynamic())
+    {
+        exactA_.reset(new volScalarField("alphaExactLast", alpha));
+        exactT_ = t;
     }
 
     return talpha;
@@ -1126,6 +1205,28 @@ bool Foam::swenseIncident::centresMoved() const
 
 void Foam::swenseIncident::movePoints()
 {
+    // streamFluxFast: the x-z grid is fixed, only the interpolation at the mesh points and centres is renewed
+    if (sfFast_)
+    {
+        streamPoints();
+
+        label ip = 0;
+        forAll(mesh_.C(), c) pts_[ip++] = mesh_.C()[c];
+        forAll(mesh_.C().boundaryField(), patchi)
+        {
+            for (const vector& x : mesh_.C().boundaryField()[patchi]) pts_[ip++] = x;
+        }
+        forAll(mesh_.Cf().boundaryField(), patchi)
+        {
+            for (const vector& x : mesh_.Cf().boundaryField()[patchi]) pts_[ip++] = x;
+        }
+        streamCentres();
+        etaTime_ = -GREAT;
+        sfHaveW_ = false;
+        sfHaveA_ = false;
+        return;
+    }
+
     // The point lists follow the current cell and face centres. The
     // Grid2Grid basis is stored for these points, so it is set up again only
     // when a point has moved (a zero motion keeps the stored basis, as static).
@@ -1193,7 +1294,12 @@ void Foam::swenseIncident::evaluate(const scalar t)
         }
     }
 
-    if (g2g_)
+    if (sfFast_)
+    {
+        evaluateFast(t);
+        fastEval_ = true;
+    }
+    else if (g2g_)
     {
         // [option A] Grid2Grid eta, U and pExcess at all stored points, once per step
         g2g_->evaluatePoints(t, etaPt_, UPt_, pExPt_);
@@ -1331,6 +1437,8 @@ void Foam::swenseIncident::blend(const volScalarField& alphaI)
         }
     }
 
+    if (!sfFast_)
+    {
     // Faces (step 1c): a_f is the linear face value of gamma
     const surfaceScalarField af("afI", linearInterpolate(gamma));
 
@@ -1353,6 +1461,7 @@ void Foam::swenseIncident::blend(const volScalarField& alphaI)
                 blendFace(ip, t, ab[facei]);
             ++ip;
         }
+    }
     }
 
     if (!log_)

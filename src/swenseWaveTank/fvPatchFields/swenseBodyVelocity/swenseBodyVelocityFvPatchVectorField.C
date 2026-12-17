@@ -152,6 +152,14 @@ void Foam::swenseBodyVelocityFvPatchVectorField::updateCoeffs()
 
         Ucb =
             v.value() + (omega.value() ^ (patch().Cf() - CoR.value())) - UIb;
+
+        // with exactWallFlux: the normal part takes the incident flux phiInc itself, so that the total wall flux is
+        // Uwall . Sf as in plain floatStepper, for any incident flux (projection or stream function)
+        if (exactWallFlux_ && db().foundObject<surfaceScalarField>("phiInc"))
+        {
+            const scalarField& phiIb = db().lookupObject<surfaceScalarField>("phiInc").boundaryField()[patchi];
+            Ucb += n*((n & UIb) - phiIb/(magSf + VSMALL));
+        }
     }
     else if (exactWallFlux_ && db().foundObject<surfaceScalarField>("phiInc"))
     {
