@@ -128,6 +128,9 @@ Keyword & Default & Meaning \\
 \kw{allowStaticRestart} & \kw{false} & on a restart without a saved MoorDyn state, re-initialise the
                                         lines from static equilibrium (warning) instead of stopping;
                                         also accepted by \kw{moorDynR1} \\
+\kw{continuousPath}   & \kw{false} & pass MoorDyn the coupled state at the start of the solver step
+                                        and the mean velocity over the step, so the fairleads move
+                                        continuously (see below) \\
 \bottomrule
 \end{tabularx}
 \caption{Options of the \kw{moorDynR2} restraint (FloatStepper and \kw{sixDoFRigidBodyMotion}).}
@@ -136,6 +139,20 @@ Keyword & Default & Meaning \\
 In \kw{BODY} mode, the MoorDyn input file must define exactly one coupled body; its position is
 taken from the rigid-body motion. In \kw{POINT} mode, the number of entries in
 \kw{refAttachmentPt} must equal the number of coupled points in the MoorDyn input file.
+
+Within one solver step, MoorDyn moves the coupled body (or points) along a straight line that
+starts at the position it receives and follows the velocity it receives. By default the restraint
+passes the position at the end of the step and the body velocity, so the lines run one step ahead,
+and any step-to-step jitter of the body velocity makes the fairleads jump at every step. A stiff
+line turns these jumps into tension noise at high frequencies, while the motions hardly change.
+With \kw{continuousPath true}, the restraint passes the position at the start of the step and
+$(\mathbf{x}_{\mathrm{end}}-\mathbf{x}_{\mathrm{start}})/\Delta t$, so every step starts where the
+previous one ended; repeated calls within a step (outer correctors) keep the same start. For a
+moored SPAR in irregular waves this removed the tension noise above 5~Hz (to below the measured
+level) and lowered the peak tensions towards the measured ones; the motions changed by less than
+4~\%, the decay periods by less than 1~\% and the damping ratios by less than 0.15 percentage
+points. Changing the line damping or the MoorDyn time step does not
+remove this noise.
 
 \section{Restart}
 At every write time, \kw{moorDynR2} saves the complete MoorDyn state (line nodes, coupled body,

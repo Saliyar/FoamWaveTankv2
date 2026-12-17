@@ -124,6 +124,22 @@ class moorDynR2
         //- Restart time (-1: fresh start)
         mutable scalar restartTime_;
 
+        //- Continuous fairlead path: pass MoorDyn the state at the START of
+        //  the CFD step and the secant velocity (x_end - x_start)/dt, so the
+        //  coupled kinematics are continuous from step to step (default
+        //  false: end-of-step state and body velocity, MoorDyn then moves
+        //  the body ahead along that velocity and velocity jitter makes the
+        //  fairlead jump at every step)
+        bool continuousPath_;
+
+        //- Coupled state at the start of the current CFD step
+        mutable List<scalar> xStart_;
+
+        //- Coupled state of the latest call and its time
+        mutable List<scalar> xLast_;
+        mutable scalar tLast_;
+        mutable bool pathInit_;
+
         //- MoorDyn output files (.out) whose rows up to the restart time are
         //  kept in <file>.prev and merged back in front at the end of the run
         mutable DynamicList<fileName> keptOutputs_;

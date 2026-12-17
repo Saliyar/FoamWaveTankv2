@@ -593,6 +593,32 @@ void Foam::sixDoFRigidBodyMotionRestraints::moorDynR2::restrain
         Info<< "MoorDyn module restored to t = " << moordyn_backup_.t << " s" << endl;
     }
     
+    if (continuousPath_)
+    {
+        // A new time value means the previous step was accepted: its final
+        // state is the start of this step. Repeated calls at the same time
+        // (outer correctors, iterations) keep the same start state.
+        const label n = nCouplingDof_;
+        if (!pathInit_)
+        {
+            xStart_.setSize(n);
+            xLast_.setSize(n);
+            for (label i = 0; i < n; i++) { xStart_[i] = X[i]; }
+            pathInit_ = true;
+        }
+        else if (t - tLast_ > 1.e-3*deltaT)
+        {
+            xStart_ = xLast_;
+        }
+        for (label i = 0; i < n; i++)
+        {
+            xLast_[i] = X[i];
+            XD[i] = (X[i] - xStart_[i])/deltaT;
+            X[i] = xStart_[i];
+        }
+        tLast_ = t;
+    }
+
     // Step MoorDyn to get mooring forces on body
     //moordyn_err = MoorDyn_Step(moordyn_, X, XD, Flines, &tprev, &deltaT);
     moordyn_err = MoorDyn_Step(moordyn_, &fairPos[0][0], &fairVel[0][0], &fairForce[0][0], &tprev, &deltaT);
@@ -684,6 +710,12 @@ bool Foam::sixDoFRigidBodyMotionRestraints::moorDynR2::read
     allowStaticRestart_ =
         sDoFRBMRCoeffs_.getOrDefault<Switch>("allowStaticRestart", false);
 
+    continuousPath_ =
+        sDoFRBMRCoeffs_.getOrDefault<Switch>("continuousPath", false);
+    pathInit_ = false;
+    tLast_ = -GREAT;
+    Info<< "moorDynR2: continuousPath " << continuousPath_ << endl;
+
     writeVTK_ = sDoFRBMRCoeffs_.getOrDefault<Switch>("writeMooringVTK", false);
     if (writeVTK_)
     {
@@ -715,6 +747,7 @@ void Foam::sixDoFRigidBodyMotionRestraints::moorDynR2::write
         os.writeEntry("refAttachmentPt", refAttachmentPt_);
     
     os.writeEntry("allowStaticRestart", allowStaticRestart_);
+    os.writeEntry("continuousPath", continuousPath_);
     os.writeEntry("writeMooringVTK", writeVTK_);
     if (writeVTK_)
     {
