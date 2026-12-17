@@ -1,0 +1,3 @@
+setWaveTable.C
+
+EXE = $(WAVES_APPBIN)/setWaveTable
